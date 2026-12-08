@@ -1,15 +1,30 @@
 /**
- * App-First Control Center:
- * - GitHub Auth, 1-Tap Fork, Sealed-Box Secrets Sync, Config Commit, & Workflow Triggers
- * - Full Meta OAuth (Facebook Page + Instagram Business + Messenger) + Permissions Inspector + Messenger Auto-Subscribe
- * - Threads Account Discovery
- * - Pre-Configured WooCommerce Plugin ZIP Export & Store Health Check
+ * App-First Control Center (Preserves all existing endpoints, OAuth, SealedBox Secrets & ZIP export):
+ * - Auto-detects GitHub repo from build metadata or GitHub Pages origin
+ * - Fetches live WooCommerce products & dashboard orders/leads
+ * - Direct AI Caption & Hashtag generation via Gemini or OpenRouter
+ * - Meta OAuth (Facebook Page, Instagram Business, Messenger DM) & Threads discovery
+ * - Pre-Configured WooCommerce Plugin ZIP builder
  */
 (function (global) {
-  const TEMPLATE_REPO = "nasibahanabinan/meta-commerce-ai-agent";
+  const FALLBACK_REPO = "nasibahanabinan/meta-commerce-ai-agent";
   const DEFAULT_META_APP_ID = "1607063841174427";
-  const DEFAULT_PAGES_ORIGIN = "https://nasibahanabinan.github.io/meta-commerce-ai-agent/";
   const STORAGE_KEY = "ma_control_cfg_v2";
+  const DRAFTS_KEY = "ma_content_drafts_v1";
+  const LOGS_KEY = "ma_activity_logs_v1";
+
+  function detectDefaultRepo() {
+    if (global.META_AI_BUILD_INFO && global.META_AI_BUILD_INFO.defaultRepo) {
+      return global.META_AI_BUILD_INFO.defaultRepo;
+    }
+    const loc = global.location;
+    if (loc && loc.hostname && loc.hostname.endsWith(".github.io")) {
+      const owner = loc.hostname.split(".")[0];
+      const seg = (loc.pathname || "/").split("/").filter(Boolean)[0];
+      if (owner && seg) return `${owner}/${seg}`;
+    }
+    return FALLBACK_REPO;
+  }
 
   function randomToken(len, prefix = "") {
     const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -21,9 +36,10 @@
   }
 
   function loadConfig() {
+    const autoRepo = detectDefaultRepo();
     const defaults = {
       ghToken: localStorage.getItem("ma_gh_token") || "",
-      ghRepo: localStorage.getItem("ma_gh_repo") || "",
+      ghRepo: localStorage.getItem("ma_gh_repo") || autoRepo,
       wpUrl: localStorage.getItem("ma_wp_url") || "",
       wpApiKey: localStorage.getItem("ma_api_key") || "",
       verifyToken: "",
@@ -46,15 +62,29 @@
       currency: "BDT",
       targetLanguage: "bilingual",
       deliveryPolicy: "Inside City: 60 BDT, Outside City: 120 BDT (Cash on Delivery)",
-      brandPrimary: "#0F172A",
-      brandAccent: "#F97316",
+      brandPrimary: "#2563EB",
+      brandAccent: "#9333EA",
       tgBotToken: "",
       tgChatId: "",
+      automations: {
+        autoPosting: true,
+        autoReply: true,
+        commentToDm: true,
+        leadGeneration: true,
+        campaignScheduler: true,
+        newProductAutoMarketing: true,
+        dailyPostsLimit: 2,
+      },
     };
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      const merged = { ...defaults, ...saved };
+      const merged = {
+        ...defaults,
+        ...saved,
+        automations: { ...defaults.automations, ...(saved.automations || {}) },
+      };
       if (!merged.metaAppId) merged.metaAppId = DEFAULT_META_APP_ID;
+      if (!merged.ghRepo) merged.ghRepo = autoRepo;
       return merged;
     } catch {
       return defaults;
@@ -62,16 +92,57 @@
   }
 
   function saveConfig(partial) {
-    const merged = { ...loadConfig(), ...partial };
+    const cur = loadConfig();
+    const merged = {
+      ...cur,
+      ...partial,
+      automations: { ...cur.automations, ...((partial && partial.automations) || {}) },
+    };
     if (!merged.wpApiKey) merged.wpApiKey = randomToken(26, "ma_");
     if (!merged.verifyToken) merged.verifyToken = randomToken(20);
     if (!merged.metaAppId) merged.metaAppId = DEFAULT_META_APP_ID;
+    if (!merged.ghRepo) merged.ghRepo = detectDefaultRepo();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     localStorage.setItem("ma_wp_url", merged.wpUrl || "");
     localStorage.setItem("ma_api_key", merged.wpApiKey || "");
     localStorage.setItem("ma_gh_repo", merged.ghRepo || "");
     localStorage.setItem("ma_gh_token", merged.ghToken || "");
     return merged;
+  }
+
+  function addLog(category, message, level = "info") {
+    let logs = [];
+    try { logs = JSON.parse(localStorage.getItem(LOGS_KEY) || "[]"); } catch {}
+    logs.unshift({
+      id: Date.now(),
+      category,
+      message,
+      level,
+      at: new Date().toISOString(),
+    });
+    localStorage.setItem(LOGS_KEY, JSON.stringify(logs.slice(0, 60)));
+    return logs;
+  }
+
+  function getLogs() {
+    try { return JSON.parse(localStorage.getItem(LOGS_KEY) || "[]"); } catch { return []; }
+  }
+
+  function getDrafts() {
+    try { return JSON.parse(localStorage.getItem(DRAFTS_KEY) || "[]"); } catch { return []; }
+  }
+
+  function saveDraft(draft) {
+    const list = getDrafts();
+    list.unshift({ id: Date.now(), createdAt: new Date().toISOString(), ...draft });
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(list.slice(0, 30)));
+    return list;
+  }
+
+  function deleteDraft(id) {
+    const list = getDrafts().filter((d) => String(d.id) !== String(id));
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(list));
+    return list;
   }
 
   function b64ToBytes(b64) {
@@ -88,15 +159,13 @@
   }
 
   async function ghRequest(path, token, opts = {}) {
-    const r = await fetch(`https://api.github.com${path}`, {
-      ...opts,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json",
-        ...(opts.headers || {}),
-      },
-    });
+    const headers = {
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+      ...(opts.headers || {}),
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const r = await fetch(`https://api.github.com${path}`, { ...opts, headers });
     const text = await r.text();
     let json = null;
     try { json = text ? JSON.parse(text) : null; } catch {}
@@ -118,7 +187,7 @@
       exists = false;
     }
     if (!exists && autoFork) {
-      await ghRequest(`/repos/${TEMPLATE_REPO}/forks`, token, { method: "POST" });
+      await ghRequest(`/repos/${FALLBACK_REPO}/forks`, token, { method: "POST" });
       for (let i = 0; i < 8; i++) {
         await new Promise((res) => setTimeout(res, 1500));
         try {
@@ -128,7 +197,14 @@
         } catch {}
       }
     }
+    addLog("GitHub", `Connected as ${login} (${targetRepo})`, "success");
     return { login, avatar: user.avatar_url, repo: targetRepo, exists };
+  }
+
+  async function testGitHubConnection(cfg) {
+    const repo = (cfg.ghRepo || detectDefaultRepo()).trim();
+    const data = await ghRequest(`/repos/${repo}`, cfg.ghToken || "");
+    return { repo: data.full_name, private: data.private, defaultBranch: data.default_branch, hasToken: Boolean(cfg.ghToken) };
   }
 
   function sealGitHubSecret(publicKeyB64, secretValue) {
@@ -143,7 +219,7 @@
 
   async function githubSyncAll(cfg) {
     if (!cfg.ghToken || !cfg.ghRepo) {
-      throw new Error("Enter GitHub Token and Repository (owner/repo) first.");
+      throw new Error("Enter a GitHub Personal Access Token (PAT) first to push encrypted secrets.");
     }
     const cleanUrl = (cfg.wpUrl || "").trim().replace(/\/$/, "");
     const repo = cfg.ghRepo.trim();
@@ -154,13 +230,13 @@
       currency: cfg.currency || "BDT",
       target_language: cfg.targetLanguage || "bilingual",
       brand_tagline: "Premium Quality • Fast Cash on Delivery",
-      brand_primary_color: cfg.brandPrimary || "#0F172A",
-      brand_accent_color: cfg.brandAccent || "#F97316",
-      daily_posts_limit: 2,
+      brand_primary_color: cfg.brandPrimary || "#2563EB",
+      brand_accent_color: cfg.brandAccent || "#9333EA",
+      daily_posts_limit: Number(cfg.automations?.dailyPostsLimit || 2),
       publish_to: {
-        facebook_page: Boolean(cfg.metaPageId && cfg.metaPageToken),
-        instagram_business: Boolean(cfg.metaIgId),
-        threads: Boolean(cfg.metaThreadsId && cfg.metaThreadsToken),
+        facebook_page: Boolean(cfg.metaPageId && cfg.metaPageToken && cfg.automations?.autoPosting !== false),
+        instagram_business: Boolean(cfg.metaIgId && cfg.automations?.autoPosting !== false),
+        threads: Boolean(cfg.metaThreadsId && cfg.metaThreadsToken && cfg.automations?.autoPosting !== false),
       },
       delivery_policy: cfg.deliveryPolicy || "Inside City: 60 BDT, Outside City: 120 BDT",
       timezone_offset_hours: 6,
@@ -175,7 +251,7 @@
     await ghRequest(`/repos/${repo}/contents/config/agent_config.json`, cfg.ghToken, {
       method: "PUT",
       body: JSON.stringify({
-        message: "chore: sync store brand config from Mobile Control Center",
+        message: "chore: sync store brand config from Meta Marketing Studio",
         content: bytesToB64(new TextEncoder().encode(JSON.stringify(agentConfig, null, 2) + "\n")),
         sha,
       }),
@@ -213,24 +289,26 @@
       pushed.push(name);
     }
 
+    addLog("Deploy", `Pushed config + ${pushed.length} encrypted secrets to ${repo}`, "success");
     return { pushed, repo };
   }
 
-  async function githubTriggerWorkflow(cfg, mode = "daily", dryRun = false) {
-    if (!cfg.ghToken || !cfg.ghRepo) throw new Error("Connect GitHub first.");
+  async function githubTriggerWorkflow(cfg, mode = "daily", dryRun = false, productId = "0") {
+    if (!cfg.ghToken || !cfg.ghRepo) throw new Error("Add your GitHub Personal Access Token in Setup Step 1 to trigger remote workflows.");
     await ghRequest(`/repos/${cfg.ghRepo.trim()}/actions/workflows/daily_marketing.yml/dispatches`, cfg.ghToken, {
       method: "POST",
       body: JSON.stringify({
         ref: "main",
-        inputs: { mode, product_id: "0", dry_run: dryRun ? "true" : "false" },
+        inputs: { mode, product_id: String(productId || "0"), dry_run: dryRun ? "true" : "false" },
       }),
     });
+    addLog("Workflow", `Triggered ${mode} pipeline (dry_run=${dryRun}, product_id=${productId || 0})`, "success");
     return true;
   }
 
   async function githubGetRuns(cfg) {
-    if (!cfg.ghToken || !cfg.ghRepo) return [];
-    const data = await ghRequest(`/repos/${cfg.ghRepo.trim()}/actions/runs?per_page=5`, cfg.ghToken);
+    const repo = (cfg.ghRepo || detectDefaultRepo()).trim();
+    const data = await ghRequest(`/repos/${repo}/actions/runs?per_page=8`, cfg.ghToken || "");
     return data.workflow_runs || [];
   }
 
@@ -240,11 +318,12 @@
     if (isWebHost) {
       return `${loc.origin}${loc.pathname}`;
     }
-    if (cfg && cfg.ghRepo && cfg.ghRepo.includes("/")) {
-      const [owner, repo] = cfg.ghRepo.trim().split("/");
-      return `https://${owner}.github.io/${repo}/`;
+    const repo = (cfg && cfg.ghRepo) || detectDefaultRepo();
+    if (repo && repo.includes("/")) {
+      const [owner, name] = repo.trim().split("/");
+      return `https://${owner}.github.io/${name}/`;
     }
-    return DEFAULT_PAGES_ORIGIN;
+    return "https://nasibahanabinan.github.io/meta-commerce-ai-agent/";
   }
 
   function startMetaOAuth(cfg, includeOptionalIgEngage = false) {
@@ -359,6 +438,7 @@
     if (!r.ok || !data.success) {
       throw new Error((data.error && data.error.message) || "Could not subscribe page to Messenger webhook.");
     }
+    addLog("Messenger", `Subscribed page ${pageId} to DM webhook`, "success");
     return true;
   }
 
@@ -370,6 +450,7 @@
     if (!r.ok || data.error) {
       throw new Error((data.error && data.error.message) || "Invalid Threads token");
     }
+    addLog("Threads", `Connected @${data.username || data.id}`, "success");
     return { id: data.id, username: data.username || "" };
   }
 
@@ -392,6 +473,7 @@
     };
     const blob = global.MetaAIPluginZip.generatePreconfiguredPluginZip(prefilled);
     const method = await global.MetaAIPluginZip.saveOrDownloadZip(blob, "meta-ai-marketing-connector.zip");
+    addLog("WordPress", "Exported pre-configured WooCommerce plugin ZIP", "success");
     return { method, updated };
   }
 
@@ -403,14 +485,87 @@
     });
     const data = await r.json();
     if (!r.ok || !data.ok) throw new Error(data.message || `HTTP ${r.status}`);
+    addLog("WooCommerce", `Verified store ${data.store_name} (${data.products_count} products)`, "success");
     return data;
+  }
+
+  async function fetchWooCommerceProducts(cfg) {
+    if (!cfg.wpUrl || !cfg.wpApiKey) return [];
+    const clean = cfg.wpUrl.trim().replace(/\/$/, "");
+    const r = await fetch(`${clean}/wp-json/meta-ai/v1/products`, {
+      headers: { "X-Meta-AI-Key": cfg.wpApiKey },
+    });
+    if (!r.ok) return [];
+    const data = await r.json();
+    return Array.isArray(data.products) ? data.products : [];
+  }
+
+  async function generateAiContent(cfg, topicOrProduct, mode = "caption") {
+    const key = (cfg.aiKey || "").trim();
+    const fallbackCaption =
+      `🔥 ${topicOrProduct.name || "Featured Product"} — এখন স্পেশাল অফারে!\n\n` +
+      `✨ ${topicOrProduct.short_description || "প্রিমিয়াম কোয়ালিটি ও দ্রুত হোম ডেলিভারি"}\n` +
+      `💰 অফার মূল্য: ${topicOrProduct.price || ""} ${cfg.currency || "BDT"}\n` +
+      `🚚 ${cfg.deliveryPolicy || ""}\n\n` +
+      `📩 অর্ডার করতে ইনবক্স (Message) করুন!`;
+    const fallbackTags = "#OnlineShopping #Ecommerce #TrendingNow #SpecialOffer #CashOnDelivery #ShopNow";
+
+    if (!key) {
+      return { caption: fallbackCaption, hashtags: fallbackTags, provider: "offline-template" };
+    }
+
+    const prompt = mode === "hashtags"
+      ? `Generate 12 high-converting e-commerce hashtags (space-separated, starting with #) for: ${topicOrProduct.name} (${topicOrProduct.categories || ""}). Return only the hashtags.`
+      : `Write a catchy high-converting ${cfg.targetLanguage || "bilingual Bangla + English"} social media marketing caption for store "${cfg.storeName}".\nProduct: ${topicOrProduct.name}\nPrice: ${topicOrProduct.price || ""} ${cfg.currency || "BDT"}\nDetails: ${topicOrProduct.short_description || ""}\nDelivery: ${cfg.deliveryPolicy}\nInclude clear Inbox/Messenger order CTA and 6 relevant hashtags.`;
+
+    if (key.startsWith("sk-or-")) {
+      const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash-lite",
+          messages: [{ role: "user", content: prompt }],
+        }),
+      });
+      const data = await r.json();
+      const text = data.choices?.[0]?.message?.content?.trim();
+      if (text) return { caption: text, hashtags: text, provider: "OpenRouter" };
+    } else {
+      const r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        }
+      );
+      const data = await r.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (text) return { caption: text, hashtags: text, provider: "Gemini" };
+    }
+    return { caption: fallbackCaption, hashtags: fallbackTags, provider: "fallback" };
+  }
+
+  async function testAiKey(cfg) {
+    if (!cfg.aiKey) throw new Error("Enter Gemini or OpenRouter API Key first.");
+    const res = await generateAiContent(cfg, { name: "Smart Product", price: "990", short_description: "Connection test" }, "hashtags");
+    if (res.provider === "fallback") throw new Error("API key rejected or quota exceeded.");
+    addLog("AI Brain", `Verified ${res.provider} API key`, "success");
+    return res;
   }
 
   global.MetaControlHub = {
     DEFAULT_META_APP_ID,
+    detectDefaultRepo,
     loadConfig,
     saveConfig,
+    addLog,
+    getLogs,
+    getDrafts,
+    saveDraft,
+    deleteDraft,
     githubGetUserAndFork,
+    testGitHubConnection,
     githubSyncAll,
     githubTriggerWorkflow,
     githubGetRuns,
@@ -422,5 +577,8 @@
     discoverThreadsAccount,
     exportWooCommercePluginZip,
     testStoreConnection,
+    fetchWooCommerceProducts,
+    generateAiContent,
+    testAiKey,
   };
 })(window);

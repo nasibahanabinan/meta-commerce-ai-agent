@@ -40,11 +40,13 @@ jobs:
 
       - name: Sync Latest Plugin Template into Mobile App & Build APK
         run: |
+          python3 -m pip install pillow numpy --quiet
           python3 scripts/sync_plugin_to_app.py
           cd mobile-app
           npm install
           npx cap add android
           npx cap sync android
+          python3 ../scripts/apply_android_icons.py
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug

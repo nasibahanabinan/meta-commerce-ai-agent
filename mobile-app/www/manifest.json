@@ -1,8 +1,20 @@
 {
-  "name": "Meta Commerce AI Agent",
-  "short_name": "Meta AI Agent",
+  "name": "Meta Marketing Automation Studio",
+  "short_name": "Meta Studio",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0b1120",
-  "theme_color": "#f97316"
+  "background_color": "#FFFFFF",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/logo-icon-white.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
 }

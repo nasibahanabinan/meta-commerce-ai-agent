@@ -3,33 +3,107 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Meta AI Commerce Studio</title>
+  <title>Meta Marketing Automation Studio</title>
+  <link rel="icon" type="image/png" href="assets/logo-icon-white.png" />
+  <link rel="apple-touch-icon" href="assets/logo-icon-white.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
-  <header class="topbar">
-    <div>
-      <div class="brand-tag">META COMMERCE AI • CONTROL STUDIO</div>
-      <h1 id="storeTitle">Daily Agent Dashboard</h1>
+  <div id="globalLoader" class="loader-overlay hidden" aria-live="polite">
+    <div class="loader-card">
+      <div class="loader-video-wrap">
+        <canvas id="loaderCanvas" width="260" height="260" aria-hidden="true"></canvas>
+        <video id="loaderVideo" src="assets/loading.mp4" autoplay loop muted playsinline style="display:none;"></video>
+      </div>
+      <div id="loaderLabel" class="loader-label">Syncing Meta Marketing Studio...</div>
+      <div class="loader-sub">Connecting agents, catalog &amp; live insights</div>
     </div>
-    <button id="refreshBtn" class="btn-icon" title="Sync Now">↻</button>
-  </header>
+  </div>
 
-  <main id="content" class="container"></main>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo-wrap">
+          <img src="assets/logo-transparent.png" alt="Studio Logo" />
+        </div>
+        <div>
+          <div class="brand-title">Meta Studio</div>
+          <div class="brand-sub">AI Marketing SaaS</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="side-btn active" data-nav="home">
+          <span class="nav-ico" data-ico="home"></span><span>Dashboard</span>
+        </button>
+        <button class="side-btn" data-nav="accounts">
+          <span class="nav-ico" data-ico="accounts"></span><span>Accounts</span>
+        </button>
+        <button class="side-btn" data-nav="agent">
+          <span class="nav-ico" data-ico="agent"></span><span>AI Agent</span>
+        </button>
+        <button class="side-btn" data-nav="content">
+          <span class="nav-ico" data-ico="content"></span><span>Content Studio</span>
+        </button>
+        <div class="nav-divider">Operations &amp; Setup</div>
+        <button class="side-btn" data-nav="more" data-sub="orders">
+          <span class="nav-ico" data-ico="orders"></span><span>Orders</span>
+        </button>
+        <button class="side-btn" data-nav="more" data-sub="setup">
+          <span class="nav-ico" data-ico="setup"></span><span>Setup &amp; Integrations</span>
+        </button>
+        <button class="side-btn" data-nav="more" data-sub="settings">
+          <span class="nav-ico" data-ico="settings"></span><span>Settings</span>
+        </button>
+        <button class="side-btn" data-nav="more" data-sub="logs">
+          <span class="nav-ico" data-ico="logs"></span><span>Activity Logs</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="sidebarStoreBadge" class="store-pill">
+          <span class="dot"></span>
+          <span id="sidebarStoreName">Store Ready</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <img class="topbar-logo" src="assets/logo-transparent.png" alt="Logo" />
+          <div>
+            <div class="topbar-kicker" id="topbarKicker">META MARKETING STUDIO</div>
+            <h1 id="storeTitle">Marketing Overview</h1>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="globalConnBadge" class="status-pill pending">Setup Needed</span>
+          <button id="refreshBtn" class="btn-icon" title="Sync Store & GitHub">↻</button>
+        </div>
+      </header>
+
+      <main id="content" class="container"></main>
+    </div>
+  </div>
 
   <nav class="bottom-nav">
-    <button class="nav-btn active" data-tab="biodata"><span>📊</span>Bio-Data</button>
-    <button class="nav-btn" data-tab="orders"><span>📦</span>Orders</button>
-    <button class="nav-btn" data-tab="research"><span>🎯</span>Share &amp; Ads</button>
-    <button class="nav-btn" data-tab="control"><span>🚀</span>Setup &amp; Hub</button>
+    <button class="nav-btn active" data-nav="home"><span class="nav-ico" data-ico="home"></span>Home</button>
+    <button class="nav-btn" data-nav="accounts"><span class="nav-ico" data-ico="accounts"></span>Accounts</button>
+    <button class="nav-btn" data-nav="agent"><span class="nav-ico" data-ico="agent"></span>AI Agent</button>
+    <button class="nav-btn" data-nav="content"><span class="nav-ico" data-ico="content"></span>Content</button>
+    <button class="nav-btn" data-nav="more"><span class="nav-ico" data-ico="more"></span>More</button>
   </nav>
+
+  <div id="toastBox" class="toast hidden"></div>
 
   <script src="vendor/nacl-fast.min.js"></script>
   <script src="vendor/sealedbox.web.js"></script>
-  <script src="plugin_bundle.js?v=3"></script>
-  <script src="zip_builder.js?v=3"></script>
-  <script src="control_center.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="plugin_bundle.js?v=4"></script>
+  <script src="zip_builder.js?v=4"></script>
+  <script src="control_center.js?v=4"></script>
+  <script src="ui_views.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

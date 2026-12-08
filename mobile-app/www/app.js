@@ -43,30 +43,159 @@ const DEMO_DATA = {
   ],
 };
 
-let activeTab = "biodata";
-let reportData = DEMO_DATA;
-let discoveredPages = [];
-let workflowRuns = [];
-let hubStatusMsg = "";
-
-function esc(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+const appState = {
+  nav: "home",
+  moreSubTab: "orders",
+  contentSubTab: "create",
+  orderFilter: "all",
+  reportData: DEMO_DATA,
+  products: [],
+  discoveredPages: [],
+  workflowRuns: [],
+  hubStatusMsg: "",
+  studioDraft: { productId: "", title: "", caption: "", hashtags: "", mediaUrl: "", isVideo: false, platforms: ["facebook", "instagram"], scheduleAt: "" },
+};
 
 function getCfg() {
-  return window.MetaControlHub ? window.MetaControlHub.loadConfig() : { wpUrl: "", wpApiKey: "", ghRepo: "" };
+  return window.MetaControlHub.loadConfig();
 }
 
-function readControlFormIntoCfg() {
-  const g = (id) => {
+function esc(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toastBox");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.add("hidden"), 3400);
+}
+
+let _loaderRaf = null;
+function startOrbitalCanvas() {
+  const cvs = document.getElementById("loaderCanvas");
+  const vid = document.getElementById("loaderVideo");
+  if (!cvs) return;
+  if (vid && !vid._bound) {
+    vid._bound = true;
+    vid.addEventListener("playing", () => {
+      vid.style.display = "block";
+      cvs.style.display = "none";
+    });
+    vid.addEventListener("error", () => {
+      vid.style.display = "none";
+      cvs.style.display = "block";
+    });
+  }
+  const ctx = cvs.getContext("2d");
+  if (!ctx) return;
+  if (_loaderRaf) cancelAnimationFrame(_loaderRaf);
+  const start = performance.now();
+
+  const drawFrame = (now) => {
+    const t = (now - start) * 0.0018;
+    const W = cvs.width;
+    const H = cvs.height;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, W, H);
+
+    const cx = W * 0.5;
+    const bob = Math.sin(t * 1.4) * 7;
+    const cy = H * 0.48 + bob;
+    const R = W * 0.23;
+
+    // Ground drop shadow synchronized with orb float
+    const shScale = 1 - Math.sin(t * 1.4) * 0.12;
+    ctx.save();
+    ctx.translate(cx, H * 0.84);
+    ctx.scale(1.35 * shScale, 0.24 * shScale);
+    const shGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, R);
+    shGrad.addColorStop(0, "rgba(15, 23, 42, 0.18)");
+    shGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+    ctx.fillStyle = shGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const tilt = -0.26 + Math.sin(t * 0.8) * 0.14;
+    const rx = R * 1.62;
+    const ry = R * (0.44 + 0.08 * Math.cos(t * 0.9));
+
+    const drawRingHalf = (front) => {
+      const steps = 90;
+      const a0 = front ? 0 : Math.PI;
+      const a1 = front ? Math.PI : Math.PI * 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt);
+      ctx.lineCap = "round";
+      for (let i = 0; i < steps; i++) {
+        const k0 = a0 + ((a1 - a0) * i) / steps + t;
+        const k1 = a0 + ((a1 - a0) * (i + 1.2)) / steps + t;
+        const x0 = rx * Math.cos(k0);
+        const y0 = ry * Math.sin(k0);
+        const x1 = rx * Math.cos(k1);
+        const y1 = ry * Math.sin(k1);
+        const depth = Math.sin(k0 - t);
+        if ((front && depth < 0) || (!front && depth >= 0)) continue;
+        const lw = R * (0.19 + 0.11 * Math.sin(k0));
+        const hueMix = 0.5 + 0.5 * Math.cos(k0);
+        const cr = Math.round(18 + 165 * (1 - hueMix));
+        const cg = Math.round(24 + 110 * (1 - hueMix) * 0.7);
+        const cb = Math.round(90 + 163 * Math.sin(k0 * 0.5 + 0.8) * 0.7);
+        ctx.strokeStyle = `rgb(${cr},${cg},${cb})`;
+        ctx.lineWidth = Math.max(4, lw);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    drawRingHalf(false);
+
+    // 3D glossy blue orb
+    const sphGrad = ctx.createRadialGradient(cx - R * 0.34, cy - R * 0.38, R * 0.08, cx, cy, R);
+    sphGrad.addColorStop(0, "#66B3FF");
+    sphGrad.addColorStop(0.35, "#2B88FB");
+    sphGrad.addColorStop(0.8, "#1668E0");
+    sphGrad.addColorStop(1, "#0C45A8");
+    ctx.fillStyle = sphGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawRingHalf(true);
+    _loaderRaf = requestAnimationFrame(drawFrame);
+  };
+  _loaderRaf = requestAnimationFrame(drawFrame);
+}
+
+async function withLoader(label, fn) {
+  const overlay = document.getElementById("globalLoader");
+  const lbl = document.getElementById("loaderLabel");
+  const vid = document.getElementById("loaderVideo");
+  if (lbl) lbl.textContent = label || "Loading...";
+  if (overlay) overlay.classList.remove("hidden");
+  startOrbitalCanvas();
+  if (vid && vid.play) vid.play().catch(() => {});
+  try {
+    return await fn();
+  } finally {
+    if (_loaderRaf) { cancelAnimationFrame(_loaderRaf); _loaderRaf = null; }
+    if (overlay) overlay.classList.add("hidden");
+  }
+}
+
+function readSetupForm() {
+  const val = (id) => {
     const el = document.getElementById(id);
     return el ? el.value.trim() : undefined;
   };
-  const patch = {};
   const map = {
     inGhToken: "ghToken",
     inGhRepo: "ghRepo",
@@ -74,6 +203,7 @@ function readControlFormIntoCfg() {
     inStoreName: "storeName",
     inCurrency: "currency",
     inDelivery: "deliveryPolicy",
+    inWpApiKey: "wpApiKey",
     inAiKey: "aiKey",
     inImgbbKey: "imgbbKey",
     inMetaAppId: "metaAppId",
@@ -87,419 +217,514 @@ function readControlFormIntoCfg() {
     inTgToken: "tgBotToken",
     inTgChat: "tgChatId",
   };
-  for (const [elId, key] of Object.entries(map)) {
-    const val = g(elId);
-    if (val !== undefined) patch[key] = val;
+  const patch = {};
+  for (const [id, k] of Object.entries(map)) {
+    const v = val(id);
+    if (v !== undefined) patch[k] = v;
   }
   return window.MetaControlHub.saveConfig(patch);
 }
 
-async function syncAll() {
-  const cfg = getCfg();
-  let merged = JSON.parse(JSON.stringify(DEMO_DATA));
+async function syncAll(showLoading = true) {
+  const runner = async () => {
+    const cfg = getCfg();
+    let merged = JSON.parse(JSON.stringify(DEMO_DATA));
 
-  if (cfg.ghRepo) {
-    try {
-      const r = await fetch(`https://raw.githubusercontent.com/${cfg.ghRepo}/main/state/daily_report.json?t=${Date.now()}`);
-      if (r.ok) merged = await r.json();
-    } catch (e) { console.warn("GitHub report fetch skipped", e); }
+    if (cfg.ghRepo) {
+      try {
+        const r = await fetch(`https://raw.githubusercontent.com/${cfg.ghRepo}/main/state/daily_report.json?t=${Date.now()}`);
+        if (r.ok) merged = await r.json();
+      } catch (e) { console.warn("GitHub report fetch skipped", e); }
+    }
+    if (cfg.wpUrl && cfg.wpApiKey) {
+      try {
+        const r = await fetch(`${cfg.wpUrl.replace(/\/$/, "")}/wp-json/meta-ai/v1/dashboard`, {
+          headers: { "X-Meta-AI-Key": cfg.wpApiKey },
+        });
+        if (r.ok) {
+          const wp = await r.json();
+          merged.store_name = wp.store_name || merged.store_name;
+          merged.all_orders = wp.orders || [];
+          merged.orders_to_confirm = merged.all_orders.filter((o) => ["on-hold", "pending"].includes(o.status));
+          merged.recent_dm_leads = wp.leads || [];
+        }
+        const prods = await window.MetaControlHub.fetchWooCommerceProducts(cfg);
+        if (prods.length > 0) appState.products = prods;
+      } catch (e) { console.warn("WordPress dashboard sync warning", e); }
+    }
+    appState.reportData = merged;
+    updateHeaderChrome();
+    render();
+  };
+  return showLoading ? withLoader("Syncing store, catalog & insights...", runner) : runner();
+}
+
+function updateHeaderChrome() {
+  const cfg = getCfg();
+  const titles = {
+    home: cfg.storeName || appState.reportData.store_name || "Marketing Overview",
+    accounts: "Social Account Management",
+    agent: "AI Marketing Automation",
+    content: "Content Studio",
+    more: { orders: "Order Management", setup: "Setup & Integrations", settings: "Settings", logs: "Activity Logs" }[appState.moreSubTab],
+  };
+  document.getElementById("storeTitle").textContent = titles[appState.nav] || "Meta Studio";
+  const sbName = document.getElementById("sidebarStoreName");
+  if (sbName) sbName.textContent = cfg.storeName || "Store Ready";
+
+  const readyCount = [cfg.metaPageId, cfg.wpUrl, cfg.aiKey].filter(Boolean).length;
+  const gBadge = document.getElementById("globalConnBadge");
+  if (gBadge) {
+    gBadge.className = `status-pill ${readyCount === 3 ? "connected" : readyCount > 0 ? "pending" : "disconnected"}`;
+    gBadge.textContent = readyCount === 3 ? "All Systems Connected" : readyCount > 0 ? "Partial Setup" : "Setup Needed";
   }
-  if (cfg.wpUrl && cfg.wpApiKey) {
-    try {
-      const r = await fetch(`${cfg.wpUrl.replace(/\/$/, "")}/wp-json/meta-ai/v1/dashboard`, {
-        headers: { "X-Meta-AI-Key": cfg.wpApiKey },
-      });
-      if (r.ok) {
-        const wp = await r.json();
-        merged.store_name = wp.store_name || merged.store_name;
-        merged.all_orders = wp.orders || [];
-        merged.orders_to_confirm = merged.all_orders.filter(o => o.status === "on-hold" || o.status === "pending");
-        merged.recent_dm_leads = wp.leads || [];
-      }
-    } catch (e) { console.warn("WordPress dashboard sync error", e); }
-  }
-  reportData = merged;
-  document.getElementById("storeTitle").textContent = reportData.store_name || cfg.storeName || "Daily Agent Dashboard";
+
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === appState.nav));
+  document.querySelectorAll(".side-btn").forEach((b) => {
+    const match = b.dataset.nav === appState.nav && (!b.dataset.sub || b.dataset.sub === appState.moreSubTab);
+    b.classList.toggle("active", match);
+  });
+}
+
+function render() {
+  const cfg = window.MetaControlHub.saveConfig({});
+  const state = {
+    ...appState,
+    cfg,
+    drafts: window.MetaControlHub.getDrafts(),
+    logs: window.MetaControlHub.getLogs(),
+  };
+  const root = document.getElementById("content");
+  if (appState.nav === "home") root.innerHTML = window.MetaUIViews.renderHome(state);
+  else if (appState.nav === "accounts") root.innerHTML = window.MetaUIViews.renderAccounts(state);
+  else if (appState.nav === "agent") root.innerHTML = window.MetaUIViews.renderAgent(state);
+  else if (appState.nav === "content") root.innerHTML = window.MetaUIViews.renderContent(state);
+  else root.innerHTML = window.MetaUIViews.renderMore(state);
+
+  bindRenderedEvents();
+  updateHeaderChrome();
+}
+
+function goNav(nav, sub = null) {
+  appState.nav = nav;
+  if (nav === "more" && sub) appState.moreSubTab = sub;
   render();
 }
 
-async function confirmOrder(orderId) {
-  const cfg = getCfg();
-  if (!cfg.wpUrl || !cfg.wpApiKey) {
-    alert("Complete Setup & Hub first so your Store URL & API Key are connected.");
-    return;
-  }
-  const r = await fetch(`${cfg.wpUrl.replace(/\/$/, "")}/wp-json/meta-ai/v1/orders/${orderId}/confirm`, {
-    method: "POST",
-    headers: { "X-Meta-AI-Key": cfg.wpApiKey },
+function bindRenderedEvents() {
+  document.querySelectorAll("[data-go]").forEach((el) => {
+    el.onclick = (e) => {
+      e.preventDefault();
+      goNav(el.dataset.go, el.dataset.sub || null);
+    };
   });
-  if (r.ok) {
-    alert(`Order #${orderId} confirmed and moved to Processing!`);
-    syncAll();
-  }
-}
 
-function setHubStatus(msg) {
-  hubStatusMsg = msg;
-  const box = document.getElementById("hubStatus");
-  if (box) box.innerHTML = msg;
-}
+  document.querySelectorAll(".pw-toggle").forEach((btn) => {
+    btn.onclick = () => {
+      const inp = document.getElementById(btn.dataset.target);
+      if (!inp) return;
+      inp.type = inp.type === "password" ? "text" : "password";
+      btn.textContent = inp.type === "password" ? "Show" : "Hide";
+    };
+  });
 
-function renderControlTab(root) {
-  const cfg = window.MetaControlHub.saveConfig({});
-  const cleanWp = (cfg.wpUrl || "https://yourstore.com").replace(/\/$/, "");
-  const webhookUrl = `${cleanWp}/wp-json/meta-ai/v1/meta-webhook`;
-  const redirectUri = window.MetaControlHub.getOAuthRedirectUri(cfg);
-  const hasMsgScope = (cfg.metaGrantedScopes || []).includes("pages_messaging");
-  const hasIgScope = (cfg.metaGrantedScopes || []).includes("instagram_content_publish");
+  document.querySelectorAll("[data-csub]").forEach((b) => {
+    b.onclick = () => { appState.contentSubTab = b.dataset.csub; render(); };
+  });
+  document.querySelectorAll("[data-msub]").forEach((b) => {
+    b.onclick = () => { appState.moreSubTab = b.dataset.msub; render(); };
+  });
+  document.querySelectorAll("[data-ofilt]").forEach((b) => {
+    b.onclick = () => { appState.orderFilter = b.dataset.ofilt; render(); };
+  });
 
-  root.innerHTML = `
-    <div class="card">
-      <span class="step-badge">STEP 1 • GITHUB CONTROL</span>
-      <h2>Connect &amp; Auto-Fork GitHub</h2>
-      <div class="input-group"><label>GitHub Personal Access Token (repo + workflow scope)</label><input id="inGhToken" type="password" value="${esc(cfg.ghToken)}" placeholder="ghp_..." /></div>
-      <div class="input-group"><label>GitHub Repository (owner/repo)</label><input id="inGhRepo" value="${esc(cfg.ghRepo)}" placeholder="username/meta-commerce-ai-agent" /></div>
-      <div class="actions">
-        <button id="btnGhConnect" class="btn btn-call">🔗 Connect &amp; Auto-Fork</button>
-      </div>
-    </div>
+  const triggerRun = async (mode, dryRun, productId = "0") => {
+    const c = getCfg();
+    await withLoader(`Running ${mode} AI pipeline...`, async () => {
+      await window.MetaControlHub.githubTriggerWorkflow(c, mode, dryRun, productId);
+      appState.hubStatusMsg = `🚀 Triggered ${mode} workflow! Check Activity Logs / Runs shortly.`;
+      showToast("AI Workflow triggered on GitHub!");
+    }).catch((e) => { showToast(e.message); appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+  };
 
-    <div class="card">
-      <span class="step-badge">STEP 2 • STORE &amp; AI BRAIN</span>
-      <h2>WooCommerce &amp; OpenRouter / Gemini</h2>
-      <div class="input-group"><label>WordPress / WooCommerce Store URL</label><input id="inWpUrl" value="${esc(cfg.wpUrl)}" placeholder="https://yourstore.com" /></div>
-      <div class="grid-2">
-        <div class="input-group"><label>Store Name</label><input id="inStoreName" value="${esc(cfg.storeName)}" /></div>
-        <div class="input-group"><label>Currency</label><input id="inCurrency" value="${esc(cfg.currency)}" /></div>
-      </div>
-      <div class="input-group"><label>OpenRouter (sk-or-...) or Gemini API Key</label><input id="inAiKey" type="password" value="${esc(cfg.aiKey)}" placeholder="sk-or-v1-... or AIza..." /></div>
-      <div class="input-group"><label>Delivery Charges &amp; Policy</label><input id="inDelivery" value="${esc(cfg.deliveryPolicy)}" /></div>
-      <div class="grid-2">
-        <div class="input-group"><label>ImgBB API Key (for IG Posters)</label><input id="inImgbbKey" type="password" value="${esc(cfg.imgbbKey)}" placeholder="Optional" /></div>
-        <div class="input-group"><label>Telegram Bot Token (Alerts)</label><input id="inTgToken" type="password" value="${esc(cfg.tgBotToken)}" placeholder="Optional" /></div>
-      </div>
-      <div class="input-group"><label>Telegram Chat ID</label><input id="inTgChat" value="${esc(cfg.tgChatId)}" placeholder="Optional" /></div>
-    </div>
-
-    <div class="card">
-      <span class="step-badge">STEP 3 • META OAUTH (FACEBOOK • INSTAGRAM • MESSENGER • THREADS)</span>
-      <h2>1-Click OAuth Social Connector</h2>
-      <div class="kpi-grid" style="margin-bottom:10px;">
-        <div class="kpi"><b style="font-size:14px;">${cfg.metaPageId ? "✅ Connected" : "⚪ Pending"}</b><span>Facebook Page</span></div>
-        <div class="kpi"><b style="font-size:14px;">${cfg.metaIgId ? "✅ Linked" : (hasIgScope ? "🟡 Link IG" : "⚪ Pending")}</b><span>Instagram</span></div>
-        <div class="kpi"><b style="font-size:14px;">${cfg.metaMessengerSubscribed ? "✅ Active" : (hasMsgScope ? "🟡 Ready" : "⚪ Pending")}</b><span>Messenger DM</span></div>
-      </div>
-      <div class="actions" style="margin-bottom:8px;">
-        <button id="btnMetaOAuth" class="btn btn-purple">🔐 Connect Facebook + IG + Messenger (OAuth)</button>
-      </div>
-      <label class="meta-line" style="display:flex;align-items:center;gap:6px;margin-bottom:10px;cursor:pointer;">
-        <input id="chkIgEngage" type="checkbox" /> Include optional IG comments/messages scopes (if enabled in Meta App)
-      </label>
-      <div class="status-box" style="margin-bottom:10px;">
-        <b>OAuth Redirect URI</b> (add once in Meta App → Facebook Login → Valid OAuth Redirect URIs):<br/>
-        <code>${esc(redirectUri)}</code>
-        <button id="btnCopyOAuthUrl" class="btn btn-secondary" style="width:100%;margin-top:6px;">📋 Copy Redirect URI</button>
-      </div>
-      <div class="grid-2">
-        <div class="input-group"><label>Meta App ID</label><input id="inMetaAppId" value="${esc(cfg.metaAppId)}" /></div>
-        <div class="input-group"><label>Meta App Secret (HMAC)</label><input id="inMetaAppSecret" type="password" value="${esc(cfg.metaAppSecret)}" placeholder="Optional" /></div>
-      </div>
-      <div class="input-group"><label>OAuth / Access Token (auto-filled after OAuth, or paste manually)</label><input id="inMetaUserToken" type="password" value="${esc(cfg.metaUserToken)}" placeholder="Auto-filled by OAuth..." /></div>
-      <div class="actions">
-        <button id="btnDiscoverPages" class="btn btn-call">🔍 Refresh Connected Pages &amp; IG</button>
-        ${cfg.metaUserToken ? `<button id="btnCopyUserToken" class="btn btn-secondary">📋 Copy Token</button>` : ""}
-      </div>
-      <div id="discoveredPagesBox" style="margin-top:10px;">
-        ${discoveredPages.map((p, idx) => `
-          <div class="page-card ${cfg.metaPageId === p.id ? "selected" : ""}">
-            <div class="order-head"><span>📘 ${esc(p.name)}</span><span class="badge done">ID: ${esc(p.id)}</span></div>
-            <div class="meta-line">Instagram Business: ${p.ig_id ? `@${esc(p.ig_username || "linked")} (${esc(p.ig_id)})` : "Not linked to this page"}</div>
-            <button class="btn btn-confirm pick-page-btn" data-idx="${idx}" style="width:100%;margin-top:6px;">✅ Select Page &amp; Connect Messenger + IG</button>
-          </div>
-        `).join("")}
-      </div>
-      <div class="grid-2" style="margin-top:8px;">
-        <div class="input-group"><label>Selected Page ID</label><input id="inPageId" value="${esc(cfg.metaPageId)}" /></div>
-        <div class="input-group"><label>IG Business Account ID</label><input id="inIgId" value="${esc(cfg.metaIgId)}" /></div>
-      </div>
-      <div class="input-group"><label>Page Access Token</label><input id="inPageToken" type="password" value="${esc(cfg.metaPageToken)}" /></div>
-      <button id="btnSubMessenger" class="btn btn-call" style="width:100%;margin-bottom:10px;">💬 Subscribe Selected Page to Messenger DM Webhook</button>
-      <div class="grid-2">
-        <div class="input-group"><label>Threads Access Token (Optional)</label><input id="inThreadsToken" type="password" value="${esc(cfg.metaThreadsToken)}" /></div>
-        <div class="input-group"><label>Threads User ID (Optional)</label><input id="inThreadsId" value="${esc(cfg.metaThreadsId)}" /></div>
-      </div>
-      <button id="btnDiscoverThreads" class="btn btn-secondary" style="width:100%;">🧵 Auto-Fetch Threads User ID from Token</button>
-      <div class="status-box">
-        <b>Messenger Webhook Info (baked into your Plugin ZIP):</b><br/>
-        URL: <code>${esc(webhookUrl)}</code><br/>
-        Verify Token: <code>${esc(cfg.verifyToken)}</code>
-      </div>
-    </div>
-
-    <div class="card">
-      <span class="step-badge">STEP 4 • DEPLOY TO GITHUB &amp; WORDPRESS</span>
-      <h2>Zero-Code Deploy &amp; Plugin ZIP</h2>
-      <div class="actions">
-        <button id="btnSyncGitHub" class="btn btn-confirm">☁️ Push Secrets &amp; Config to GitHub</button>
-        <button id="btnExportZip" class="btn btn-copy">📦 Download Pre-Configured Plugin (.zip)</button>
-      </div>
-      <div class="actions">
-        <button id="btnVerifyStore" class="btn btn-secondary">🔌 Verify WordPress Connection</button>
-      </div>
-      <div id="hubStatus" class="status-box">${hubStatusMsg || "Ready: Tap Connect OAuth above, push to GitHub, then download &amp; install the Plugin ZIP in WordPress."}</div>
-    </div>
-
-    <div class="card">
-      <span class="step-badge">STEP 5 • REMOTE AGENT CONTROL</span>
-      <h2>Run &amp; Monitor Marketing Pipeline</h2>
-      <div class="actions">
-        <button id="btnRunDry" class="btn btn-secondary">🧪 Test Run (Dry)</button>
-        <button id="btnRunLive" class="btn btn-confirm">🚀 Run Campaign Live</button>
-        <button id="btnRunEng" class="btn btn-call">💬 Sync DM &amp; Comments</button>
-      </div>
-      <button id="btnRefreshRuns" class="btn btn-secondary" style="width:100%;margin-top:8px;">↻ Check GitHub Workflow Runs</button>
-      <div id="runsBox" style="margin-top:10px;">
-        ${workflowRuns.map(r => `
-          <div class="timeline-item">
-            <b>${esc(r.name)} — ${esc(r.conclusion || r.status)}</b>
-            <span>${esc(new Date(r.created_at).toLocaleString())}</span>
-          </div>`).join("")}
-      </div>
-    </div>
-  `;
-
-  document.getElementById("btnGhConnect").onclick = async () => {
-    const c = readControlFormIntoCfg();
-    if (!c.ghToken) return setHubStatus("⚠️ Enter your GitHub Personal Access Token first.");
-    setHubStatus("⏳ Connecting to GitHub & checking fork...");
-    try {
-      const res = await window.MetaControlHub.githubGetUserAndFork(c.ghToken, true);
-      window.MetaControlHub.saveConfig({ ghRepo: res.repo });
-      setHubStatus(`✅ Connected as <b>${esc(res.login)}</b>! Repo ready: <b>${esc(res.repo)}</b>`);
+  document.querySelectorAll("[data-action='run-live']").forEach((b) => { b.onclick = () => triggerRun("daily", false); });
+  document.querySelectorAll("[data-action='run-dry']").forEach((b) => { b.onclick = () => triggerRun("daily", true); });
+  document.querySelectorAll("[data-action='run-eng']").forEach((b) => { b.onclick = () => triggerRun("engagement", false); });
+  document.querySelectorAll("[data-action='refresh-runs']").forEach((b) => {
+    b.onclick = () => withLoader("Fetching GitHub workflow runs...", async () => {
+      appState.workflowRuns = await window.MetaControlHub.githubGetRuns(getCfg());
       render();
-    } catch (e) { setHubStatus(`❌ GitHub Error: ${esc(e.message)}`); }
-  };
+    }).catch((e) => showToast(e.message));
+  });
 
-  document.getElementById("btnMetaOAuth").onclick = () => {
-    const c = readControlFormIntoCfg();
-    const incIg = Boolean(document.getElementById("chkIgEngage")?.checked);
-    try {
-      const res = window.MetaControlHub.startMetaOAuth(c, incIg);
-      if (res.openedExternal) {
-        setHubStatus(`🌐 Opened Meta OAuth in browser! After approving, copy the token from the web studio and paste below.`);
+  // Accounts tab handlers
+  const oauthBtnAcc = document.getElementById("btnMetaOAuthAcc");
+  if (oauthBtnAcc) {
+    oauthBtnAcc.onclick = () => window.MetaControlHub.startMetaOAuth(getCfg(), Boolean(document.getElementById("chkIgEngageAcc")?.checked));
+  }
+  document.querySelectorAll(".acc-oauth-trigger").forEach((b) => {
+    b.onclick = () => window.MetaControlHub.startMetaOAuth(getCfg(), false);
+  });
+  document.querySelectorAll(".acc-refresh-pages").forEach((b) => {
+    b.onclick = async () => {
+      const c = getCfg();
+      const tok = c.metaUserToken || c.metaPageToken;
+      await withLoader("Loading Facebook Pages & Instagram...", async () => {
+        const res = await window.MetaControlHub.discoverMetaPages(tok);
+        appState.discoveredPages = res.pages;
+        appState.hubStatusMsg = `Loaded ${res.pages.length} Page(s).`;
+        render();
+      }).catch((e) => showToast(e.message));
+    };
+  });
+  const copyAccUrl = document.getElementById("btnCopyOAuthAcc");
+  if (copyAccUrl) {
+    copyAccUrl.onclick = () => {
+      navigator.clipboard.writeText(window.MetaControlHub.getOAuthRedirectUri(getCfg()));
+      showToast("Copied OAuth Redirect URI!");
+    };
+  }
+  const btnAccSubMsg = document.getElementById("btnAccSubMessenger");
+  if (btnAccSubMsg) {
+    btnAccSubMsg.onclick = () => withLoader("Subscribing Page to Messenger DM...", async () => {
+      const c = getCfg();
+      await window.MetaControlHub.subscribePageToMessenger(c.metaPageId, c.metaPageToken);
+      window.MetaControlHub.saveConfig({ metaMessengerSubscribed: true });
+      showToast("Messenger DM Webhook subscribed!");
+      render();
+    }).catch((e) => showToast(e.message));
+  }
+  document.querySelectorAll("[data-disconnect]").forEach((b) => {
+    b.onclick = () => {
+      const target = b.dataset.disconnect;
+      if (target === "facebook") window.MetaControlHub.saveConfig({ metaPageId: "", metaPageName: "", metaPageToken: "", metaMessengerSubscribed: false });
+      if (target === "instagram") window.MetaControlHub.saveConfig({ metaIgId: "", metaIgUsername: "" });
+      if (target === "messenger") window.MetaControlHub.saveConfig({ metaMessengerSubscribed: false });
+      if (target === "threads") window.MetaControlHub.saveConfig({ metaThreadsId: "", metaThreadsToken: "", metaThreadsUsername: "" });
+      showToast(`Disconnected ${target}`);
+      render();
+    };
+  });
+
+  // AI Agent switches
+  document.querySelectorAll(".auto-toggle").forEach((chk) => {
+    chk.onchange = () => {
+      window.MetaControlHub.saveConfig({ automations: { [chk.dataset.key]: chk.checked } });
+      showToast(`${chk.dataset.key} turned ${chk.checked ? "ON" : "OFF"}`);
+      render();
+    };
+  });
+  const selLim = document.getElementById("selDailyLimit");
+  if (selLim) {
+    selLim.onchange = () => window.MetaControlHub.saveConfig({ automations: { dailyPostsLimit: Number(selLim.value) } });
+  }
+
+  // Content Studio bindings
+  const captureStudio = () => {
+    appState.studioDraft.title = document.getElementById("inPostTitle")?.value || "";
+    appState.studioDraft.caption = document.getElementById("inPostCaption")?.value || "";
+    appState.studioDraft.hashtags = document.getElementById("inPostTags")?.value || "";
+    appState.studioDraft.mediaUrl = document.getElementById("inPostMediaUrl")?.value || "";
+    appState.studioDraft.scheduleAt = document.getElementById("inScheduleAt")?.value || "";
+    appState.studioDraft.platforms = Array.from(document.querySelectorAll(".studio-plat:checked")).map((c) => c.value);
+  };
+  const selProd = document.getElementById("selStudioProduct");
+  if (selProd) {
+    selProd.onchange = () => {
+      const p = appState.products.find((x) => String(x.id) === String(selProd.value));
+      if (p) {
+        appState.studioDraft.productId = p.id;
+        appState.studioDraft.title = p.name;
+        appState.studioDraft.mediaUrl = p.image_url || "";
+        appState.studioDraft.isVideo = false;
+        render();
       }
-    } catch (e) { setHubStatus(`⚠️ ${esc(e.message)}`); }
-  };
-
-  document.getElementById("btnCopyOAuthUrl").onclick = () => {
-    navigator.clipboard.writeText(redirectUri);
-    setHubStatus(`📋 Copied OAuth Redirect URI: <code>${esc(redirectUri)}</code>`);
-  };
-
-  const copyTokBtn = document.getElementById("btnCopyUserToken");
-  if (copyTokBtn) {
-    copyTokBtn.onclick = () => {
-      navigator.clipboard.writeText(cfg.metaUserToken || "");
-      setHubStatus("📋 Copied OAuth Token! You can paste it into your Android APK if needed.");
+    };
+  }
+  const fileInp = document.getElementById("inPostFile");
+  if (fileInp) {
+    fileInp.onchange = () => {
+      const file = fileInp.files?.[0];
+      if (!file) return;
+      appState.studioDraft.isVideo = file.type.startsWith("video/");
+      const reader = new FileReader();
+      reader.onload = () => {
+        appState.studioDraft.mediaUrl = reader.result;
+        render();
+      };
+      reader.readAsDataURL(file);
+    };
+  }
+  const genCap = document.getElementById("btnGenCaption");
+  if (genCap) {
+    genCap.onclick = () => withLoader("AI generating marketing caption...", async () => {
+      captureStudio();
+      const prod = appState.products.find((x) => String(x.id) === String(appState.studioDraft.productId)) || { name: appState.studioDraft.title || "Featured Product" };
+      const res = await window.MetaControlHub.generateAiContent(getCfg(), prod, "caption");
+      appState.studioDraft.caption = res.caption;
+      showToast(`Generated caption (${res.provider})`);
+      render();
+    });
+  }
+  const genTag = document.getElementById("btnGenHashtags");
+  if (genTag) {
+    genTag.onclick = () => withLoader("Generating targeted hashtags...", async () => {
+      captureStudio();
+      const prod = appState.products.find((x) => String(x.id) === String(appState.studioDraft.productId)) || { name: appState.studioDraft.title || "Featured Product" };
+      const res = await window.MetaControlHub.generateAiContent(getCfg(), prod, "hashtags");
+      appState.studioDraft.hashtags = res.hashtags;
+      render();
+    });
+  }
+  const saveDraftBtn = document.getElementById("btnSaveDraft");
+  if (saveDraftBtn) {
+    saveDraftBtn.onclick = () => {
+      captureStudio();
+      window.MetaControlHub.saveDraft({ ...appState.studioDraft, scheduleAt: "" });
+      showToast("Saved to Drafts!");
+      render();
+    };
+  }
+  const schedBtn = document.getElementById("btnSchedulePost");
+  if (schedBtn) {
+    schedBtn.onclick = () => {
+      captureStudio();
+      if (!appState.studioDraft.scheduleAt) return showToast("Pick a schedule date & time first.");
+      window.MetaControlHub.saveDraft(appState.studioDraft);
+      showToast("Post scheduled cleanly!");
+      render();
+    };
+  }
+  const mktThis = document.getElementById("btnMarketThisProd");
+  if (mktThis) {
+    mktThis.onclick = () => triggerRun("new_product", false, appState.studioDraft.productId);
+  }
+  const syncProdsBtn = document.getElementById("btnSyncProducts");
+  if (syncProdsBtn) {
+    syncProdsBtn.onclick = () => syncAll(true);
+  }
+  document.querySelectorAll(".load-prod-studio").forEach((b) => {
+    b.onclick = () => {
+      const p = appState.products.find((x) => String(x.id) === String(b.dataset.pid));
+      if (!p) return;
+      appState.studioDraft = { ...appState.studioDraft, productId: p.id, title: p.name, mediaUrl: p.image_url || "", isVideo: false };
+      appState.contentSubTab = "create";
+      render();
+    };
+  });
+  document.querySelectorAll(".market-prod-btn").forEach((b) => {
+    b.onclick = () => triggerRun("new_product", false, b.dataset.pid);
+  });
+  document.querySelectorAll(".edit-draft-btn").forEach((b) => {
+    b.onclick = () => {
+      const d = window.MetaControlHub.getDrafts().find((x) => String(x.id) === String(b.dataset.did));
+      if (!d) return;
+      appState.studioDraft = { ...d };
+      appState.contentSubTab = "create";
+      render();
+    };
+  });
+  document.querySelectorAll(".del-draft-btn").forEach((b) => {
+    b.onclick = () => { window.MetaControlHub.deleteDraft(b.dataset.did); render(); };
+  });
+  const copyGrp = document.getElementById("copyGroupBtn");
+  if (copyGrp) {
+    copyGrp.onclick = () => {
+      navigator.clipboard.writeText(appState.reportData.creative?.group_share_pack || "");
+      showToast("Copied Group Share text!");
     };
   }
 
-  document.getElementById("btnDiscoverPages").onclick = async () => {
-    const c = readControlFormIntoCfg();
-    const tok = c.metaUserToken || c.metaPageToken;
-    setHubStatus("⏳ Discovering Facebook Pages, Messenger & Instagram Business accounts...");
-    try {
-      const res = await window.MetaControlHub.discoverMetaPages(tok);
-      discoveredPages = res.pages;
-      const patch = { metaGrantedScopes: res.granted || [] };
-      if (discoveredPages.length === 1) {
-        const p = discoveredPages[0];
-        Object.assign(patch, {
-          metaPageId: p.id, metaPageName: p.name, metaPageToken: p.access_token,
-          metaIgId: p.ig_id, metaIgUsername: p.ig_username,
-        });
-      }
-      window.MetaControlHub.saveConfig(patch);
-      setHubStatus(`✅ Found ${discoveredPages.length} Facebook Page(s). Tap Select Page below!`);
-      render();
-    } catch (e) { setHubStatus(`❌ Meta Error: ${esc(e.message)}`); }
-  };
+  // Orders handlers
+  document.querySelectorAll(".confirm-order-btn").forEach((b) => {
+    b.onclick = () => withLoader("Confirming order in WooCommerce...", async () => {
+      const cfg = getCfg();
+      const oid = b.dataset.oid;
+      const r = await fetch(`${cfg.wpUrl.replace(/\/$/, "")}/wp-json/meta-ai/v1/orders/${oid}/confirm`, {
+        method: "POST",
+        headers: { "X-Meta-AI-Key": cfg.wpApiKey },
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      showToast(`Order #${oid} moved to Processing!`);
+      await syncAll(false);
+    }).catch((e) => showToast(e.message));
+  });
 
-  document.querySelectorAll(".pick-page-btn").forEach(btn => {
-    btn.onclick = async () => {
-      const p = discoveredPages[Number(btn.dataset.idx)];
+  // Setup Wizard handlers (preserving every existing button action)
+  document.querySelectorAll(".save-setup-btn").forEach((b) => {
+    b.onclick = () => {
+      readSetupForm();
+      appState.hubStatusMsg = "✅ Configuration saved locally.";
+      showToast("Configuration saved!");
+      render();
+    };
+  });
+  const btnGh = document.getElementById("btnGhConnect");
+  if (btnGh) {
+    btnGh.onclick = () => withLoader("Connecting GitHub & auto-forking...", async () => {
+      const c = readSetupForm();
+      const res = await window.MetaControlHub.githubGetUserAndFork(c.ghToken, true);
+      window.MetaControlHub.saveConfig({ ghRepo: res.repo });
+      appState.hubStatusMsg = `✅ Connected as <b>${esc(res.login)}</b> (${esc(res.repo)})`;
+      render();
+    }).catch((e) => { appState.hubStatusMsg = `❌ ${esc(e.message)}`; render(); });
+  }
+  const btnTestGh = document.getElementById("btnTestGh");
+  if (btnTestGh) {
+    btnTestGh.onclick = () => withLoader("Testing GitHub connection...", async () => {
+      const c = readSetupForm();
+      const r = await window.MetaControlHub.testGitHubConnection(c);
+      appState.hubStatusMsg = `✅ Repo reachable: <b>${esc(r.repo)}</b> (${r.hasToken ? "Write PAT active" : "Read-only mode"})`;
+      render();
+    }).catch((e) => { appState.hubStatusMsg = `❌ ${esc(e.message)}`; render(); });
+  }
+  const verifyFn = () => withLoader("Verifying WordPress & WooCommerce...", async () => {
+    const c = readSetupForm();
+    const h = await window.MetaControlHub.testStoreConnection(c);
+    appState.products = await window.MetaControlHub.fetchWooCommerceProducts(c);
+    appState.hubStatusMsg = `✅ Store: <b>${esc(h.store_name)}</b> • WooCommerce: ${h.woocommerce_active ? "Active" : "Missing"} • ${Number(h.products_count)} Products synced!`;
+    render();
+  }).catch((e) => { appState.hubStatusMsg = `❌ ${esc(e.message)}`; render(); });
+  const bv1 = document.getElementById("btnVerifyStore");
+  const bv2 = document.getElementById("btnVerifyStore2");
+  if (bv1) bv1.onclick = verifyFn;
+  if (bv2) bv2.onclick = verifyFn;
+
+  const btnOAuth = document.getElementById("btnMetaOAuth");
+  if (btnOAuth) {
+    btnOAuth.onclick = () => window.MetaControlHub.startMetaOAuth(readSetupForm(), Boolean(document.getElementById("chkIgEngage")?.checked));
+  }
+  const btnCopyOAuth = document.getElementById("btnCopyOAuthUrl");
+  if (btnCopyOAuth) {
+    btnCopyOAuth.onclick = () => {
+      navigator.clipboard.writeText(window.MetaControlHub.getOAuthRedirectUri(getCfg()));
+      showToast("Copied OAuth Redirect URI!");
+    };
+  }
+  const btnDisc = document.getElementById("btnDiscoverPages");
+  if (btnDisc) {
+    btnDisc.onclick = () => withLoader("Fetching Meta Pages & Instagram...", async () => {
+      const c = readSetupForm();
+      const res = await window.MetaControlHub.discoverMetaPages(c.metaUserToken || c.metaPageToken);
+      appState.discoveredPages = res.pages;
+      appState.hubStatusMsg = `✅ Found ${res.pages.length} Page(s).`;
+      render();
+    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+  }
+  document.querySelectorAll(".pick-page-btn").forEach((btn) => {
+    btn.onclick = () => withLoader("Connecting selected Page...", async () => {
+      const p = appState.discoveredPages[Number(btn.dataset.idx)];
       let subOk = false;
-      try {
-        subOk = await window.MetaControlHub.subscribePageToMessenger(p.id, p.access_token);
-      } catch {}
+      try { subOk = await window.MetaControlHub.subscribePageToMessenger(p.id, p.access_token); } catch {}
       window.MetaControlHub.saveConfig({
         metaPageId: p.id, metaPageName: p.name, metaPageToken: p.access_token,
         metaIgId: p.ig_id, metaIgUsername: p.ig_username, metaMessengerSubscribed: subOk,
       });
-      setHubStatus(`✅ Connected <b>${esc(p.name)}</b>${p.ig_id ? " + Instagram" : ""}${subOk ? " + Messenger Subscribed" : ""}!`);
+      appState.hubStatusMsg = `✅ Connected <b>${p.name}</b>${p.ig_id ? " + Instagram" : ""}${subOk ? " + Messenger" : ""}`;
       render();
-    };
+    });
   });
-
-  document.getElementById("btnSubMessenger").onclick = async () => {
-    const c = readControlFormIntoCfg();
-    setHubStatus("⏳ Subscribing page to Messenger DM webhook...");
-    try {
+  const btnSubM = document.getElementById("btnSubMessenger");
+  if (btnSubM) {
+    btnSubM.onclick = () => withLoader("Subscribing Page to Messenger...", async () => {
+      const c = readSetupForm();
       await window.MetaControlHub.subscribePageToMessenger(c.metaPageId, c.metaPageToken);
       window.MetaControlHub.saveConfig({ metaMessengerSubscribed: true });
-      setHubStatus("✅ Page subscribed to Messenger DM (`messages`, `messaging_postbacks`)!");
+      appState.hubStatusMsg = "✅ Page subscribed to Messenger DM webhook!";
       render();
-    } catch (e) { setHubStatus(`⚠️ Messenger Subscribe Note: ${esc(e.message)} (Verify Webhook Callback URL in Meta App first!)`); }
-  };
-
-  document.getElementById("btnDiscoverThreads").onclick = async () => {
-    const c = readControlFormIntoCfg();
-    if (!c.metaThreadsToken) return setHubStatus("⚠️ Paste a Threads Token first.");
-    try {
+    }).catch((e) => { appState.hubStatusMsg = `⚠️ ${e.message}`; render(); });
+  }
+  const btnTh = document.getElementById("btnDiscoverThreads");
+  if (btnTh) {
+    btnTh.onclick = () => withLoader("Fetching Threads account...", async () => {
+      const c = readSetupForm();
       const t = await window.MetaControlHub.discoverThreadsAccount(c.metaThreadsToken);
       window.MetaControlHub.saveConfig({ metaThreadsId: t.id, metaThreadsUsername: t.username });
-      setHubStatus(`✅ Connected Threads: @${esc(t.username || t.id)} (${esc(t.id)})`);
+      appState.hubStatusMsg = `✅ Connected Threads: @${t.username || t.id}`;
       render();
-    } catch (e) { setHubStatus(`❌ Threads Error: ${esc(e.message)}`); }
-  };
-
-  document.getElementById("btnSyncGitHub").onclick = async () => {
-    const c = readControlFormIntoCfg();
-    setHubStatus("⏳ Encrypting secrets with LibSodium & pushing to GitHub...");
-    try {
-      const res = await window.MetaControlHub.githubSyncAll(c);
-      setHubStatus(`✅ Synced <code>config/agent_config.json</code> &amp; encrypted ${res.pushed.length} secrets (${esc(res.pushed.join(", "))}) to <b>${esc(res.repo)}</b>!`);
-    } catch (e) { setHubStatus(`❌ Sync Failed: ${esc(e.message)}`); }
-  };
-
-  document.getElementById("btnExportZip").onclick = async () => {
-    const c = readControlFormIntoCfg();
-    try {
-      await window.MetaControlHub.exportWooCommercePluginZip(c);
-      setHubStatus(`📦 Generated <b>meta-ai-marketing-connector.zip</b> with all your keys baked in! Upload &amp; Activate it in WordPress → Plugins → Add New.`);
-    } catch (e) { setHubStatus(`❌ ZIP Error: ${esc(e.message)}`); }
-  };
-
-  document.getElementById("btnVerifyStore").onclick = async () => {
-    const c = readControlFormIntoCfg();
-    setHubStatus("⏳ Pinging WordPress store plugin...");
-    try {
-      const h = await window.MetaControlHub.testStoreConnection(c);
-      setHubStatus(`✅ Connected to <b>${esc(h.store_name)}</b>! WooCommerce: ${h.woocommerce_active ? "Active" : "Missing"} | Products: ${h.products_count}`);
-    } catch (e) { setHubStatus(`❌ Store Connection Error: ${esc(e.message)}`); }
-  };
-
-  const triggerRun = async (mode, dryRun) => {
-    const c = readControlFormIntoCfg();
-    setHubStatus(`⏳ Triggering GitHub workflow (${mode}, dry_run=${dryRun})...`);
-    try {
-      await window.MetaControlHub.githubTriggerWorkflow(c, mode, dryRun);
-      setHubStatus(`🚀 Workflow triggered! Tap <b>Check GitHub Workflow Runs</b> in a few seconds to monitor progress.`);
-    } catch (e) { setHubStatus(`❌ Trigger Failed: ${esc(e.message)}`); }
-  };
-  document.getElementById("btnRunDry").onclick = () => triggerRun("daily", true);
-  document.getElementById("btnRunLive").onclick = () => triggerRun("daily", false);
-  document.getElementById("btnRunEng").onclick = () => triggerRun("engagement", false);
-
-  document.getElementById("btnRefreshRuns").onclick = async () => {
-    const c = readControlFormIntoCfg();
-    try {
-      workflowRuns = await window.MetaControlHub.githubGetRuns(c);
+    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+  }
+  const btnTestAi = document.getElementById("btnTestAiKey");
+  if (btnTestAi) {
+    btnTestAi.onclick = () => withLoader("Testing Gemini / OpenRouter API key...", async () => {
+      const res = await window.MetaControlHub.testAiKey(readSetupForm());
+      appState.hubStatusMsg = `✅ AI API Key verified via <b>${res.provider}</b>!`;
       render();
-    } catch (e) { setHubStatus(`❌ Could not fetch runs: ${esc(e.message)}`); }
-  };
-}
+    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+  }
+  const btnPushGh = document.getElementById("btnSyncGitHub");
+  if (btnPushGh) {
+    btnPushGh.onclick = () => withLoader("Encrypting secrets & pushing to GitHub...", async () => {
+      const res = await window.MetaControlHub.githubSyncAll(readSetupForm());
+      appState.hubStatusMsg = `✅ Pushed config & ${res.pushed.length} encrypted secrets to <b>${res.repo}</b>!`;
+      render();
+    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+  }
+  const btnZip = document.getElementById("btnExportZip");
+  if (btnZip) {
+    btnZip.onclick = () => withLoader("Generating pre-configured WordPress ZIP...", async () => {
+      await window.MetaControlHub.exportWooCommercePluginZip(readSetupForm());
+      appState.hubStatusMsg = "📦 Generated <b>meta-ai-marketing-connector.zip</b>! Upload & Activate in WordPress → Plugins → Add New.";
+      render();
+    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+  }
+  const btnDry = document.getElementById("btnRunDry");
+  const btnLive = document.getElementById("btnRunLive");
+  const btnEng = document.getElementById("btnRunEng");
+  const btnRuns = document.getElementById("btnRefreshRuns");
+  if (btnDry) btnDry.onclick = () => triggerRun("daily", true);
+  if (btnLive) btnLive.onclick = () => triggerRun("daily", false);
+  if (btnEng) btnEng.onclick = () => triggerRun("engagement", false);
+  if (btnRuns) {
+    btnRuns.onclick = () => withLoader("Checking workflow runs...", async () => {
+      appState.workflowRuns = await window.MetaControlHub.githubGetRuns(readSetupForm());
+      render();
+    }).catch((e) => showToast(e.message));
+  }
 
-function render() {
-  const root = document.getElementById("content");
-  if (activeTab === "biodata") {
-    const ordersCount = (reportData.orders_to_confirm || []).length;
-    root.innerHTML = `
-      <div class="card">
-        <h2>Today's Agent Bio-Data</h2>
-        <div class="kpi-grid">
-          <div class="kpi"><b>${(reportData.published_posts || []).length}</b><span>Meta Posts</span></div>
-          <div class="kpi"><b>${reportData.engagement?.total_reactions || 0}</b><span>Reactions</span></div>
-          <div class="kpi"><b>${ordersCount}</b><span>Pending Calls</span></div>
-        </div>
-      </div>
-      <div class="card">
-        <h2>Hero Product &amp; Timeline</h2>
-        <p class="meta-line" style="margin-bottom:12px;">🔥 <b>${esc(reportData.hero_product?.name || "-")}</b> (${esc(reportData.hero_product?.price || "")} ${esc(reportData.currency || "")})</p>
-        ${(reportData.agent_timeline || []).map(t => `<div class="timeline-item"><b>${esc(t.step)}</b><span>${esc(t.summary)}</span></div>`).join("")}
-      </div>`;
-  } else if (activeTab === "orders") {
-    const list = reportData.orders_to_confirm || [];
-    root.innerHTML = `
-      <div class="card">
-        <h2>AI-Closed Orders Ready for Human Call (${list.length})</h2>
-        ${list.length === 0 ? '<p class="meta-line">No pending orders waiting for phone confirmation.</p>' : list.map(o => `
-          <div class="order-card">
-            <div class="order-head"><span>Order #${esc(o.id)} — ${esc(o.customer_name)}</span><span class="badge">${esc(o.status)}</span></div>
-            <div class="meta-line">📞 ${esc(o.phone || "N/A")}</div>
-            <div class="meta-line">📍 ${esc(o.address || "N/A")}</div>
-            <div class="meta-line">🛍️ ${esc(o.items)} — <b>${esc(o.total)} ${esc(o.currency || "")}</b></div>
-            <div class="actions">
-              <a class="btn btn-call" href="tel:${esc(o.phone)}">📞 Call Customer</a>
-              <button class="btn btn-confirm" onclick="confirmOrder(${Number(o.id)})">✅ Confirm Order</button>
-            </div>
-          </div>`).join("")}
-      </div>`;
-  } else if (activeTab === "research") {
-    const bp = reportData.market_blueprint || {};
-    const imgUrl = reportData.creative?.public_image_url;
-    root.innerHTML = `
-      <div class="card">
-        <h2>Market Research Blueprint (Score ${esc(bp.demand_score || 85)}/100)</h2>
-        <p class="meta-line"><b>Target Buyers:</b> ${esc((bp.target_buyers || []).join(", "))}</p>
-        <p class="meta-line"><b>Marketplaces:</b> ${esc((bp.top_marketplaces || []).join(", "))}</p>
-        <p class="meta-line"><b>Benchmark:</b> ${esc(bp.competitor_benchmark || "")}</p>
-        <p class="meta-line"><b>Recommended Groups:</b> ${esc((bp.recommended_group_niches || []).join(", "))}</p>
-      </div>
-      <div class="card">
-        <h2>Poster &amp; Group Ready-Share Pack</h2>
-        ${imgUrl ? `<img class="poster-img" src="${esc(imgUrl)}" alt="Generated Poster" />` : ""}
-        <p class="meta-line">${esc(reportData.creative?.group_share_pack || "")}</p>
-        <button id="copyGroupBtn" class="btn btn-copy" style="width:100%;margin-top:8px;">📋 Copy Group Share Text</button>
-      </div>`;
-    const copyBtn = document.getElementById("copyGroupBtn");
-    if (copyBtn) {
-      copyBtn.addEventListener("click", () => {
-        navigator.clipboard.writeText(reportData.creative?.group_share_pack || "");
-        alert("Copied Group Share text!");
+  // Settings handlers
+  const saveSetBtn = document.getElementById("btnSaveSettings");
+  if (saveSetBtn) {
+    saveSetBtn.onclick = () => {
+      window.MetaControlHub.saveConfig({
+        targetLanguage: document.getElementById("inTargetLang")?.value || "bilingual",
+        brandPrimary: document.getElementById("inBrandPrimary")?.value || "#2563EB",
+        brandAccent: document.getElementById("inBrandAccent")?.value || "#9333EA",
       });
-    }
-  } else {
-    renderControlTab(root);
+      showToast("Preferences saved!");
+      render();
+    };
+  }
+  const resetLogsBtn = document.getElementById("btnResetCache");
+  if (resetLogsBtn) {
+    resetLogsBtn.onclick = () => {
+      localStorage.removeItem("ma_activity_logs_v1");
+      showToast("Activity logs cleared");
+      render();
+    };
   }
 }
 
-document.querySelectorAll(".nav-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    activeTab = btn.dataset.tab;
-    render();
-  });
+document.querySelectorAll(".nav-btn, .side-btn").forEach((btn) => {
+  btn.addEventListener("click", () => goNav(btn.dataset.nav, btn.dataset.sub || null));
 });
-
-document.getElementById("refreshBtn").addEventListener("click", syncAll);
+document.getElementById("refreshBtn").addEventListener("click", () => syncAll(true));
 
 (async function boot() {
-  const oauth = window.MetaControlHub && window.MetaControlHub.consumeOAuthResponse();
+  window.MetaUIViews.injectNavIcons();
+  const oauth = window.MetaControlHub.consumeOAuthResponse();
   if (oauth && (oauth.token || oauth.error)) {
-    activeTab = "control";
-    document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "control"));
-    if (oauth.error) {
-      hubStatusMsg = `❌ Meta OAuth Error: ${esc(oauth.error)}. Copy the Redirect URI above into Meta App → Facebook Login → Valid OAuth Redirect URIs.`;
-    } else if (oauth.token) {
-      window.MetaControlHub.saveConfig({ metaUserToken: oauth.token });
-      try {
+    appState.nav = "accounts";
+    await withLoader("Finishing Meta OAuth connection...", async () => {
+      if (oauth.error) {
+        appState.hubStatusMsg = `❌ Meta OAuth Error: ${oauth.error}`;
+      } else if (oauth.token) {
+        window.MetaControlHub.saveConfig({ metaUserToken: oauth.token });
         const res = await window.MetaControlHub.discoverMetaPages(oauth.token);
-        discoveredPages = res.pages;
+        appState.discoveredPages = res.pages;
         const patch = { metaGrantedScopes: res.granted || [] };
-        if (discoveredPages.length === 1) {
-          const p = discoveredPages[0];
+        if (res.pages.length === 1) {
+          const p = res.pages[0];
           let subOk = false;
           try { subOk = await window.MetaControlHub.subscribePageToMessenger(p.id, p.access_token); } catch {}
           Object.assign(patch, {
@@ -508,11 +733,9 @@ document.getElementById("refreshBtn").addEventListener("click", syncAll);
           });
         }
         window.MetaControlHub.saveConfig(patch);
-        hubStatusMsg = `✅ Meta OAuth connected! Found ${discoveredPages.length} Page(s) &amp; synced permissions.`;
-      } catch (e) {
-        hubStatusMsg = `⚠️ OAuth token received, tap Refresh Connected Pages: ${esc(e.message)}`;
+        appState.hubStatusMsg = `✅ Meta OAuth connected (${res.pages.length} Page(s))!`;
       }
-    }
+    }).catch((e) => { appState.hubStatusMsg = `⚠️ ${e.message}`; });
   }
-  syncAll();
+  await syncAll(true);
 })();

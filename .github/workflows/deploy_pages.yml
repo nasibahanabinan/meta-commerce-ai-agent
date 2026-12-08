@@ -26,8 +26,9 @@ jobs:
           python-version: "3.11"
       - name: Sync Latest Plugin Template into www
         run: |
+          python3 -m pip install pillow numpy --quiet
           python3 scripts/sync_plugin_to_app.py
-          ls -la mobile-app/www
+          ls -la mobile-app/www mobile-app/www/assets
       - uses: actions/configure-pages@v5
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
