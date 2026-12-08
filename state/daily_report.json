@@ -1,0 +1,98 @@
+{
+  "generated_at": "2026-12-08T03:56:42.987040+00:00",
+  "store_name": "My E-Commerce Brand",
+  "currency": "BDT",
+  "hero_product": {
+    "id": 101,
+    "name": "Pro ANC Wireless Earbuds V5.4",
+    "sku": "EAR-ANC-101",
+    "price": "1490",
+    "regular_price": "2100",
+    "sale_price": "1490",
+    "currency": "BDT",
+    "stock_status": "instock",
+    "stock_quantity": 45,
+    "categories": "Electronics, Audio Gadgets",
+    "short_description": "Active Noise Cancellation, 36H battery backup, Type-C fast charge & crystal clear calling mic.",
+    "permalink": "https://example.com/product/pro-anc-earbuds",
+    "image_url": "",
+    "date_created": "2026-12-06T10:00:00Z"
+  },
+  "market_blueprint": {
+    "demand_score": 88,
+    "target_buyers": [
+      "Young professionals",
+      "Gift shoppers",
+      "Tech & lifestyle buyers aged 18-38"
+    ],
+    "top_marketplaces": [
+      "Daraz",
+      "Shopify Stores",
+      "Facebook Commerce Pages"
+    ],
+    "competitor_benchmark": "Similar items list around 15-25% higher without warranty/COD trust.",
+    "buying_triggers": [
+      "Cash on Delivery convenience",
+      "Verified product visuals",
+      "Limited discount offer"
+    ],
+    "recommended_group_niches": [
+      "Online Shopping Bangladesh",
+      "Electronics Lovers Community",
+      "Gadget Deals & Reviews"
+    ],
+    "winning_hook": "Upgrade daily life with Pro ANC Wireless Earbuds V5.4 — Limited Offer!",
+    "offer_angle": "Special price 1490 BDT + Fast Home Delivery",
+    "product_id": 101,
+    "product_name": "Pro ANC Wireless Earbuds V5.4",
+    "web_sources": []
+  },
+  "creative": {
+    "poster_path": "state/creatives/product_101_banner.png",
+    "public_image_url": "https://raw.githubusercontent.com/nasibahanabinan/meta-commerce-ai-agent/main/state/creatives/product_101_banner.png",
+    "facebook_caption": "🔥 Pro ANC Wireless Earbuds V5.4 — এখন স্পেশাল অফারে!\n\n✨ Active Noise Cancellation, 36H battery backup, Type-C fast charge & crystal clear calling mic.\n💰 অফার মূল্য: মাত্র 1490 BDT\n🚚 Inside City: 60 BDT, Outside City: 120 BDT (Cash on Delivery)\n\n📩 অর্ডার করতে এখনই ইনবক্স (Message) করুন অথবা কমেন্টে 'Order' লিখুন!\n#OnlineShopping #Deals #Ecommerce #CashOnDelivery",
+    "group_share_pack": "আপনাদের জন্য সেরা প্রাইসে Pro ANC Wireless Earbuds V5.4 নিয়ে এলাম! মাত্র 1490 BDT, সারা দেশে ক্যাশ অন ডেলিভারি। বিস্তারিত জানতে ইনবক্স করুন।",
+    "recommended_groups": [
+      "Online Shopping Bangladesh",
+      "Electronics Lovers Community",
+      "Gadget Deals & Reviews"
+    ]
+  },
+  "published_posts": [],
+  "engagement": {
+    "posts_checked": 0,
+    "total_reactions": 0,
+    "total_comments": 0,
+    "replies_sent": 0,
+    "intent_breakdown": {}
+  },
+  "orders_to_confirm": [],
+  "all_orders": [],
+  "recent_dm_leads": [],
+  "agent_timeline": [
+    {
+      "step": "1. CatalogAnalystAgent",
+      "summary": "Picked Hero Product #101: Pro ANC Wireless Earbuds V5.4 (1490 BDT)"
+    },
+    {
+      "step": "2. MarketBlueprintAgent",
+      "summary": "Researched market demand (Score 88/100) & target buyers"
+    },
+    {
+      "step": "3. CreativeStudioAgent",
+      "summary": "Designed branded 1080x1080 poster & copies for FB/IG/Threads + Group Pack"
+    },
+    {
+      "step": "4. MetaPublisherAgent",
+      "summary": "Published across 0 Meta channel(s)"
+    },
+    {
+      "step": "5. EngagementAgent",
+      "summary": "Tracked 0 reactions & posted 0 AI comment replies"
+    },
+    {
+      "step": "6. SalesCloserAgent",
+      "summary": "Synced 0 orders (0 awaiting human phone confirmation)"
+    }
+  ]
+}
