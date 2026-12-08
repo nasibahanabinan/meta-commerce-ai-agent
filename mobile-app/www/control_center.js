@@ -62,8 +62,8 @@
       currency: "BDT",
       targetLanguage: "bilingual",
       deliveryPolicy: "Inside City: 60 BDT, Outside City: 120 BDT (Cash on Delivery)",
-      brandPrimary: "#2563EB",
-      brandAccent: "#9333EA",
+      brandPrimary: "#0866FF",
+      brandAccent: "#0082FB",
       tgBotToken: "",
       tgChatId: "",
       automations: {
@@ -229,9 +229,9 @@
       store_url: cleanUrl,
       currency: cfg.currency || "BDT",
       target_language: cfg.targetLanguage || "bilingual",
-      brand_tagline: "Premium Quality • Fast Cash on Delivery",
-      brand_primary_color: cfg.brandPrimary || "#2563EB",
-      brand_accent_color: cfg.brandAccent || "#9333EA",
+      brand_tagline: "Premium Quality - Fast Cash on Delivery",
+      brand_primary_color: cfg.brandPrimary || "#0866FF",
+      brand_accent_color: cfg.brandAccent || "#0082FB",
       daily_posts_limit: Number(cfg.automations?.dailyPostsLimit || 2),
       publish_to: {
         facebook_page: Boolean(cfg.metaPageId && cfg.metaPageToken && cfg.automations?.autoPosting !== false),
@@ -503,11 +503,11 @@
   async function generateAiContent(cfg, topicOrProduct, mode = "caption") {
     const key = (cfg.aiKey || "").trim();
     const fallbackCaption =
-      `🔥 ${topicOrProduct.name || "Featured Product"} — এখন স্পেশাল অফারে!\n\n` +
-      `✨ ${topicOrProduct.short_description || "প্রিমিয়াম কোয়ালিটি ও দ্রুত হোম ডেলিভারি"}\n` +
-      `💰 অফার মূল্য: ${topicOrProduct.price || ""} ${cfg.currency || "BDT"}\n` +
-      `🚚 ${cfg.deliveryPolicy || ""}\n\n` +
-      `📩 অর্ডার করতে ইনবক্স (Message) করুন!`;
+      `${topicOrProduct.name || "Featured Product"} - Special Offer\n\n` +
+      `${topicOrProduct.short_description || "Premium quality with fast home delivery."}\n` +
+      `Price: ${topicOrProduct.price || ""} ${cfg.currency || "BDT"}\n` +
+      `${cfg.deliveryPolicy || ""}\n\n` +
+      `Send a message on Inbox to place your order.`;
     const fallbackTags = "#OnlineShopping #Ecommerce #TrendingNow #SpecialOffer #CashOnDelivery #ShopNow";
 
     if (!key) {

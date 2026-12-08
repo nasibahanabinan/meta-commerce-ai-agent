@@ -3,11 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Meta Marketing Automation Studio</title>
+  <title>Meta Marketing Suite</title>
   <link rel="icon" type="image/png" href="assets/logo-icon-white.png" />
   <link rel="apple-touch-icon" href="assets/logo-icon-white.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div id="globalLoader" class="loader-overlay hidden" aria-live="polite">
@@ -16,8 +19,8 @@
         <canvas id="loaderCanvas" width="260" height="260" aria-hidden="true"></canvas>
         <video id="loaderVideo" src="assets/loading.mp4" autoplay loop muted playsinline style="display:none;"></video>
       </div>
-      <div id="loaderLabel" class="loader-label">Syncing Meta Marketing Studio...</div>
-      <div class="loader-sub">Connecting agents, catalog &amp; live insights</div>
+      <div id="loaderLabel" class="loader-label">Syncing Meta Marketing Suite</div>
+      <div class="loader-sub">Updating store catalog, accounts &amp; insights</div>
     </div>
   </div>
 
@@ -25,17 +28,17 @@
     <aside class="sidebar">
       <div class="sidebar-brand">
         <div class="brand-logo-wrap">
-          <img src="assets/logo-transparent.png" alt="Studio Logo" />
+          <img src="assets/logo-transparent.png" alt="Meta Marketing Suite" />
         </div>
         <div>
-          <div class="brand-title">Meta Studio</div>
-          <div class="brand-sub">AI Marketing SaaS</div>
+          <div class="brand-title">Meta Suite</div>
+          <div class="brand-sub">Business Marketing</div>
         </div>
       </div>
 
       <nav class="sidebar-nav">
         <button class="side-btn active" data-nav="home">
-          <span class="nav-ico" data-ico="home"></span><span>Dashboard</span>
+          <span class="nav-ico" data-ico="home"></span><span>Overview</span>
         </button>
         <button class="side-btn" data-nav="accounts">
           <span class="nav-ico" data-ico="accounts"></span><span>Accounts</span>
@@ -46,12 +49,13 @@
         <button class="side-btn" data-nav="content">
           <span class="nav-ico" data-ico="content"></span><span>Content Studio</span>
         </button>
-        <div class="nav-divider">Operations &amp; Setup</div>
+
+        <div class="nav-divider">Operations</div>
         <button class="side-btn" data-nav="more" data-sub="orders">
           <span class="nav-ico" data-ico="orders"></span><span>Orders</span>
         </button>
         <button class="side-btn" data-nav="more" data-sub="setup">
-          <span class="nav-ico" data-ico="setup"></span><span>Setup &amp; Integrations</span>
+          <span class="nav-ico" data-ico="setup"></span><span>Setup &amp; APIs</span>
         </button>
         <button class="side-btn" data-nav="more" data-sub="settings">
           <span class="nav-ico" data-ico="settings"></span><span>Settings</span>
@@ -72,15 +76,17 @@
     <div class="main-wrap">
       <header class="topbar">
         <div class="topbar-left">
-          <img class="topbar-logo" src="assets/logo-transparent.png" alt="Logo" />
+          <img class="topbar-logo" src="assets/logo-transparent.png" alt="Meta Suite" />
           <div>
-            <div class="topbar-kicker" id="topbarKicker">META MARKETING STUDIO</div>
+            <div class="topbar-kicker" id="topbarKicker">Meta Business Suite</div>
             <h1 id="storeTitle">Marketing Overview</h1>
           </div>
         </div>
         <div class="topbar-actions">
           <span id="globalConnBadge" class="status-pill pending">Setup Needed</span>
-          <button id="refreshBtn" class="btn-icon" title="Sync Store & GitHub">↻</button>
+          <button id="refreshBtn" class="btn-icon" title="Sync Store &amp; GitHub" aria-label="Sync">
+            <span class="nav-ico" data-ico="refresh"></span>
+          </button>
         </div>
       </header>
 
@@ -100,10 +106,10 @@
 
   <script src="vendor/nacl-fast.min.js"></script>
   <script src="vendor/sealedbox.web.js"></script>
-  <script src="plugin_bundle.js?v=4"></script>
-  <script src="zip_builder.js?v=4"></script>
-  <script src="control_center.js?v=4"></script>
-  <script src="ui_views.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="plugin_bundle.js?v=5"></script>
+  <script src="zip_builder.js?v=5"></script>
+  <script src="control_center.js?v=5"></script>
+  <script src="ui_views.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

@@ -1,10 +1,10 @@
 {
-  "name": "Meta Marketing Automation Studio",
-  "short_name": "Meta Studio",
+  "name": "Meta Marketing Automation Suite",
+  "short_name": "Meta Suite",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#FFFFFF",
-  "theme_color": "#2563EB",
+  "theme_color": "#0866FF",
   "icons": [
     {
       "src": "assets/icon-192.png",

@@ -268,7 +268,7 @@ function updateHeaderChrome() {
     content: "Content Studio",
     more: { orders: "Order Management", setup: "Setup & Integrations", settings: "Settings", logs: "Activity Logs" }[appState.moreSubTab],
   };
-  document.getElementById("storeTitle").textContent = titles[appState.nav] || "Meta Studio";
+  document.getElementById("storeTitle").textContent = titles[appState.nav] || "Meta Suite";
   const sbName = document.getElementById("sidebarStoreName");
   if (sbName) sbName.textContent = cfg.storeName || "Store Ready";
 
@@ -342,9 +342,9 @@ function bindRenderedEvents() {
     const c = getCfg();
     await withLoader(`Running ${mode} AI pipeline...`, async () => {
       await window.MetaControlHub.githubTriggerWorkflow(c, mode, dryRun, productId);
-      appState.hubStatusMsg = `🚀 Triggered ${mode} workflow! Check Activity Logs / Runs shortly.`;
-      showToast("AI Workflow triggered on GitHub!");
-    }).catch((e) => { showToast(e.message); appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+      appState.hubStatusMsg = `Triggered ${mode} workflow. Check Activity Logs shortly.`;
+      showToast("AI workflow triggered on GitHub.");
+    }).catch((e) => { showToast(e.message); appState.hubStatusMsg = `Error: ${e.message}`; render(); });
   };
 
   document.querySelectorAll("[data-action='run-live']").forEach((b) => { b.onclick = () => triggerRun("daily", false); });
@@ -554,7 +554,7 @@ function bindRenderedEvents() {
   document.querySelectorAll(".save-setup-btn").forEach((b) => {
     b.onclick = () => {
       readSetupForm();
-      appState.hubStatusMsg = "✅ Configuration saved locally.";
+      appState.hubStatusMsg = "Configuration saved locally.";
       showToast("Configuration saved!");
       render();
     };
@@ -565,26 +565,26 @@ function bindRenderedEvents() {
       const c = readSetupForm();
       const res = await window.MetaControlHub.githubGetUserAndFork(c.ghToken, true);
       window.MetaControlHub.saveConfig({ ghRepo: res.repo });
-      appState.hubStatusMsg = `✅ Connected as <b>${esc(res.login)}</b> (${esc(res.repo)})`;
+      appState.hubStatusMsg = `Connected as <b>${esc(res.login)}</b> (${esc(res.repo)})`;
       render();
-    }).catch((e) => { appState.hubStatusMsg = `❌ ${esc(e.message)}`; render(); });
+    }).catch((e) => { appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   }
   const btnTestGh = document.getElementById("btnTestGh");
   if (btnTestGh) {
     btnTestGh.onclick = () => withLoader("Testing GitHub connection...", async () => {
       const c = readSetupForm();
       const r = await window.MetaControlHub.testGitHubConnection(c);
-      appState.hubStatusMsg = `✅ Repo reachable: <b>${esc(r.repo)}</b> (${r.hasToken ? "Write PAT active" : "Read-only mode"})`;
+      appState.hubStatusMsg = `Repo reachable: <b>${esc(r.repo)}</b> (${r.hasToken ? "Write PAT active" : "Read-only mode"})`;
       render();
-    }).catch((e) => { appState.hubStatusMsg = `❌ ${esc(e.message)}`; render(); });
+    }).catch((e) => { appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   }
   const verifyFn = () => withLoader("Verifying WordPress & WooCommerce...", async () => {
     const c = readSetupForm();
     const h = await window.MetaControlHub.testStoreConnection(c);
     appState.products = await window.MetaControlHub.fetchWooCommerceProducts(c);
-    appState.hubStatusMsg = `✅ Store: <b>${esc(h.store_name)}</b> • WooCommerce: ${h.woocommerce_active ? "Active" : "Missing"} • ${Number(h.products_count)} Products synced!`;
+    appState.hubStatusMsg = `Store: <b>${esc(h.store_name)}</b> - WooCommerce: ${h.woocommerce_active ? "Active" : "Missing"} (${Number(h.products_count)} products synced)`;
     render();
-  }).catch((e) => { appState.hubStatusMsg = `❌ ${esc(e.message)}`; render(); });
+  }).catch((e) => { appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   const bv1 = document.getElementById("btnVerifyStore");
   const bv2 = document.getElementById("btnVerifyStore2");
   if (bv1) bv1.onclick = verifyFn;
@@ -607,9 +607,9 @@ function bindRenderedEvents() {
       const c = readSetupForm();
       const res = await window.MetaControlHub.discoverMetaPages(c.metaUserToken || c.metaPageToken);
       appState.discoveredPages = res.pages;
-      appState.hubStatusMsg = `✅ Found ${res.pages.length} Page(s).`;
+      appState.hubStatusMsg = `Found ${res.pages.length} Page(s).`;
       render();
-    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+    }).catch((e) => { appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   }
   document.querySelectorAll(".pick-page-btn").forEach((btn) => {
     btn.onclick = () => withLoader("Connecting selected Page...", async () => {
@@ -620,7 +620,7 @@ function bindRenderedEvents() {
         metaPageId: p.id, metaPageName: p.name, metaPageToken: p.access_token,
         metaIgId: p.ig_id, metaIgUsername: p.ig_username, metaMessengerSubscribed: subOk,
       });
-      appState.hubStatusMsg = `✅ Connected <b>${p.name}</b>${p.ig_id ? " + Instagram" : ""}${subOk ? " + Messenger" : ""}`;
+      appState.hubStatusMsg = `Connected <b>${esc(p.name)}</b>${p.ig_id ? " + Instagram" : ""}${subOk ? " + Messenger" : ""}`;
       render();
     });
   });
@@ -630,9 +630,9 @@ function bindRenderedEvents() {
       const c = readSetupForm();
       await window.MetaControlHub.subscribePageToMessenger(c.metaPageId, c.metaPageToken);
       window.MetaControlHub.saveConfig({ metaMessengerSubscribed: true });
-      appState.hubStatusMsg = "✅ Page subscribed to Messenger DM webhook!";
+      appState.hubStatusMsg = "Page subscribed to Messenger DM webhook.";
       render();
-    }).catch((e) => { appState.hubStatusMsg = `⚠️ ${e.message}`; render(); });
+    }).catch((e) => { appState.hubStatusMsg = `Warning: ${esc(e.message)}`; render(); });
   }
   const btnTh = document.getElementById("btnDiscoverThreads");
   if (btnTh) {
@@ -640,33 +640,33 @@ function bindRenderedEvents() {
       const c = readSetupForm();
       const t = await window.MetaControlHub.discoverThreadsAccount(c.metaThreadsToken);
       window.MetaControlHub.saveConfig({ metaThreadsId: t.id, metaThreadsUsername: t.username });
-      appState.hubStatusMsg = `✅ Connected Threads: @${t.username || t.id}`;
+      appState.hubStatusMsg = `Connected Threads: @${esc(t.username || t.id)}`;
       render();
-    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+    }).catch((e) => { appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   }
   const btnTestAi = document.getElementById("btnTestAiKey");
   if (btnTestAi) {
     btnTestAi.onclick = () => withLoader("Testing Gemini / OpenRouter API key...", async () => {
       const res = await window.MetaControlHub.testAiKey(readSetupForm());
-      appState.hubStatusMsg = `✅ AI API Key verified via <b>${res.provider}</b>!`;
+      appState.hubStatusMsg = `AI API key verified via <b>${esc(res.provider)}</b>.`;
       render();
-    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+    }).catch((e) => { appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   }
   const btnPushGh = document.getElementById("btnSyncGitHub");
   if (btnPushGh) {
     btnPushGh.onclick = () => withLoader("Encrypting secrets & pushing to GitHub...", async () => {
       const res = await window.MetaControlHub.githubSyncAll(readSetupForm());
-      appState.hubStatusMsg = `✅ Pushed config & ${res.pushed.length} encrypted secrets to <b>${res.repo}</b>!`;
+      appState.hubStatusMsg = `Pushed config & ${res.pushed.length} encrypted secrets to <b>${esc(res.repo)}</b>.`;
       render();
-    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+    }).catch((e) => { appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   }
   const btnZip = document.getElementById("btnExportZip");
   if (btnZip) {
     btnZip.onclick = () => withLoader("Generating pre-configured WordPress ZIP...", async () => {
       await window.MetaControlHub.exportWooCommercePluginZip(readSetupForm());
-      appState.hubStatusMsg = "📦 Generated <b>meta-ai-marketing-connector.zip</b>! Upload & Activate in WordPress → Plugins → Add New.";
+      appState.hubStatusMsg = "Generated <b>meta-ai-marketing-connector.zip</b>. Upload and activate in WordPress Plugins.";
       render();
-    }).catch((e) => { appState.hubStatusMsg = `❌ ${e.message}`; render(); });
+    }).catch((e) => { appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   }
   const btnDry = document.getElementById("btnRunDry");
   const btnLive = document.getElementById("btnRunLive");
@@ -688,8 +688,8 @@ function bindRenderedEvents() {
     saveSetBtn.onclick = () => {
       window.MetaControlHub.saveConfig({
         targetLanguage: document.getElementById("inTargetLang")?.value || "bilingual",
-        brandPrimary: document.getElementById("inBrandPrimary")?.value || "#2563EB",
-        brandAccent: document.getElementById("inBrandAccent")?.value || "#9333EA",
+        brandPrimary: document.getElementById("inBrandPrimary")?.value || "#0866FF",
+        brandAccent: document.getElementById("inBrandAccent")?.value || "#0082FB",
       });
       showToast("Preferences saved!");
       render();
@@ -717,7 +717,7 @@ document.getElementById("refreshBtn").addEventListener("click", () => syncAll(tr
     appState.nav = "accounts";
     await withLoader("Finishing Meta OAuth connection...", async () => {
       if (oauth.error) {
-        appState.hubStatusMsg = `❌ Meta OAuth Error: ${oauth.error}`;
+        appState.hubStatusMsg = `Meta OAuth Error: ${esc(oauth.error)}`;
       } else if (oauth.token) {
         window.MetaControlHub.saveConfig({ metaUserToken: oauth.token });
         const res = await window.MetaControlHub.discoverMetaPages(oauth.token);
@@ -733,9 +733,9 @@ document.getElementById("refreshBtn").addEventListener("click", () => syncAll(tr
           });
         }
         window.MetaControlHub.saveConfig(patch);
-        appState.hubStatusMsg = `✅ Meta OAuth connected (${res.pages.length} Page(s))!`;
+        appState.hubStatusMsg = `Meta OAuth connected (${res.pages.length} Page(s)).`;
       }
-    }).catch((e) => { appState.hubStatusMsg = `⚠️ ${e.message}`; });
+    }).catch((e) => { appState.hubStatusMsg = `Warning: ${esc(e.message)}`; });
   }
   await syncAll(true);
 })();
