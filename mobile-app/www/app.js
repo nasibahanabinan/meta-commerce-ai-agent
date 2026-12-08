@@ -230,11 +230,18 @@ async function syncAll(showLoading = true) {
     const cfg = getCfg();
     let merged = JSON.parse(JSON.stringify(DEMO_DATA));
 
-    if (cfg.ghRepo) {
+    const directRep = window.MetaControlHub.loadDirectReport();
+    if (directRep && directRep.generated_at) {
+      merged = { ...merged, ...directRep };
+    } else if (cfg.ghRepo) {
       try {
         const r = await fetch(`https://raw.githubusercontent.com/${cfg.ghRepo}/main/state/daily_report.json?t=${Date.now()}`);
         if (r.ok) merged = await r.json();
       } catch (e) { console.warn("GitHub report fetch skipped", e); }
+    }
+    const directPosts = window.MetaControlHub.loadDirectPosts();
+    if (directPosts.length > 0) {
+      merged.published_posts = directPosts;
     }
     if (cfg.wpUrl && cfg.wpApiKey) {
       try {
@@ -268,7 +275,9 @@ function updateHeaderChrome() {
     content: "Content Studio",
     more: { orders: "Order Management", setup: "Setup & Integrations", settings: "Settings", logs: "Activity Logs" }[appState.moreSubTab],
   };
-  document.getElementById("storeTitle").textContent = titles[appState.nav] || "Meta Studio";
+  document.getElementById("storeTitle").textContent = !cfg.onboardingCompleted
+    ? `Guided Setup (Step ${Math.max(1, Math.min(6, Number(cfg.onboardingStep || 1)))}/6)`
+    : (titles[appState.nav] || "Meta Studio");
   const sbName = document.getElementById("sidebarStoreName");
   if (sbName) sbName.textContent = cfg.storeName || "Store Ready";
 
@@ -367,10 +376,9 @@ function bindOnboardingEvents() {
       if (wizLang) window.MetaControlHub.saveConfig({ targetLanguage: wizLang });
       if (!window.MetaControlHub.isStepComplete(c, step)) {
         const hints = {
-          1: "Enter and save your GitHub Personal Access Token (PAT) to continue.",
-          2: "Enter a valid WooCommerce Store URL (https://...) and API Key to continue.",
-          3: "Connect your Facebook Page via OAuth (or enter Page ID & Token) to continue.",
-          4: "Enter your Gemini or OpenRouter API Key to continue.",
+          1: "Enter a valid WooCommerce Store URL (https://...) and API Key to continue.",
+          2: "Connect your Facebook Page via OAuth (or enter Page ID & Token) to continue.",
+          3: "Enter your Gemini or OpenRouter API Key to continue.",
         };
         appState.hubStatusMsg = hints[step] || "Please complete required fields.";
         showToast(appState.hubStatusMsg);
@@ -427,16 +435,51 @@ function bindRenderedEvents() {
 
   const triggerRun = async (mode, dryRun, productId = "0") => {
     const c = getCfg();
-    await withLoader(`Running ${mode} AI pipeline...`, async () => {
+    await withLoader(`Running ${mode} AI campaign in-app...`, async () => {
+      const lbl = document.getElementById("loaderLabel");
+      const res = await window.MetaControlHub.runDirectMarketingPipeline(c, {
+        mode,
+        dryRun,
+        productId,
+        products: appState.products,
+        onProgress: (msg) => { if (lbl) lbl.textContent = msg; },
+      });
+      appState.reportData = {
+        ...appState.reportData,
+        ...res.report,
+        all_orders: appState.reportData.all_orders || [],
+        orders_to_confirm: appState.reportData.orders_to_confirm || [],
+        recent_dm_leads: appState.reportData.recent_dm_leads || [],
+      };
+      if (mode === "engagement") {
+        const e = res.report.engagement || {};
+        appState.hubStatusMsg = `Synced ${e.posts_checked || 0} Page post(s): ${e.total_reactions || 0} reactions, ${e.replies_sent || 0} new AI comment replies sent.`;
+        showToast("Comments & reactions synced!");
+      } else if (dryRun) {
+        appState.hubStatusMsg = `Dry-Run preview generated for <b>${esc(res.report.hero_product?.name || "Product")}</b>. View it in Content Studio > Published.`;
+        showToast("Dry-Run preview ready!");
+      } else {
+        appState.hubStatusMsg = `Published <b>${esc(res.report.hero_product?.name || "Campaign")}</b> to ${res.published.length} channel(s).${res.errors.length ? ` Note: ${esc(res.errors.join("; "))}` : ""}`;
+        showToast(`Published live to ${res.published.length} channel(s)!`);
+      }
+      render();
+    }).catch((e) => { showToast(e.message); appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
+  };
+
+  const triggerCloudRun = async (mode, dryRun, productId = "0") => {
+    const c = getCfg();
+    await withLoader("Triggering 24/7 GitHub Cloud Pipeline...", async () => {
       await window.MetaControlHub.githubTriggerWorkflow(c, mode, dryRun, productId);
-      appState.hubStatusMsg = `Triggered ${mode} workflow. Check Activity Logs shortly.`;
-      showToast("AI workflow triggered on GitHub.");
-    }).catch((e) => { showToast(e.message); appState.hubStatusMsg = `Error: ${e.message}`; render(); });
+      appState.hubStatusMsg = `Triggered cloud ${mode} workflow on <b>${esc(getCfg().ghRepo)}</b>.`;
+      showToast("Cloud pipeline triggered on GitHub!");
+      render();
+    }).catch((e) => { showToast(e.message); appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   };
 
   document.querySelectorAll("[data-action='run-live']").forEach((b) => { b.onclick = () => triggerRun("daily", false); });
   document.querySelectorAll("[data-action='run-dry']").forEach((b) => { b.onclick = () => triggerRun("daily", true); });
   document.querySelectorAll("[data-action='run-eng']").forEach((b) => { b.onclick = () => triggerRun("engagement", false); });
+  document.querySelectorAll("[data-action='run-cloud']").forEach((b) => { b.onclick = () => triggerCloudRun("daily", false); });
   document.querySelectorAll("[data-action='refresh-runs']").forEach((b) => {
     b.onclick = () => withLoader("Fetching GitHub workflow runs...", async () => {
       appState.workflowRuns = await window.MetaControlHub.githubGetRuns(getCfg());
@@ -582,6 +625,16 @@ function bindRenderedEvents() {
       render();
     };
   }
+  const pubNowBtn = document.getElementById("btnPublishNow");
+  if (pubNowBtn) {
+    pubNowBtn.onclick = () => withLoader("Publishing post directly to Meta...", async () => {
+      captureStudio();
+      const res = await window.MetaControlHub.publishCustomStudioPost(getCfg(), appState.studioDraft);
+      appState.reportData.published_posts = window.MetaControlHub.loadDirectPosts();
+      showToast(`Published to ${res.published.length} channel(s)!`);
+      render();
+    }).catch((e) => showToast(e.message));
+  }
   const mktThis = document.getElementById("btnMarketThisProd");
   if (mktThis) {
     mktThis.onclick = () => triggerRun("new_product", false, appState.studioDraft.productId);
@@ -661,7 +714,7 @@ function bindRenderedEvents() {
     btnTestGh.onclick = () => withLoader("Testing GitHub connection...", async () => {
       const c = readSetupForm();
       const r = await window.MetaControlHub.testGitHubConnection(c);
-      appState.hubStatusMsg = `Repo reachable: <b>${esc(r.repo)}</b> (${r.hasToken ? "Write PAT active" : "Read-only mode"})`;
+      appState.hubStatusMsg = `Repo reachable: <b>${esc(r.repo)}</b> (${r.canPush ? "Write/Admin PAT active" : r.hasToken ? "Read-only on this repo - click Connect & Auto-Fork for cloud automation" : "Read-only mode"})`;
       render();
     }).catch((e) => { appState.hubStatusMsg = `Error: ${esc(e.message)}`; render(); });
   }
@@ -758,10 +811,12 @@ function bindRenderedEvents() {
   const btnDry = document.getElementById("btnRunDry");
   const btnLive = document.getElementById("btnRunLive");
   const btnEng = document.getElementById("btnRunEng");
+  const btnCloudLive = document.getElementById("btnRunCloudLive");
   const btnRuns = document.getElementById("btnRefreshRuns");
   if (btnDry) btnDry.onclick = () => triggerRun("daily", true);
   if (btnLive) btnLive.onclick = () => triggerRun("daily", false);
   if (btnEng) btnEng.onclick = () => triggerRun("engagement", false);
+  if (btnCloudLive) btnCloudLive.onclick = () => triggerCloudRun("daily", false);
   if (btnRuns) {
     btnRuns.onclick = () => withLoader("Checking workflow runs...", async () => {
       appState.workflowRuns = await window.MetaControlHub.githubGetRuns(readSetupForm());

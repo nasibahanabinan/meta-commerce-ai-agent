@@ -12,6 +12,10 @@
   const STORAGE_KEY = "ma_control_cfg_v2";
   const DRAFTS_KEY = "ma_content_drafts_v1";
   const LOGS_KEY = "ma_activity_logs_v1";
+  const REPORT_KEY = "ma_direct_report_v1";
+  const POSTS_KEY = "ma_direct_posts_v1";
+  const REPLIED_KEY = "ma_direct_replied_v1";
+  const PROMOTED_KEY = "ma_direct_promoted_v1";
 
   function detectDefaultRepo() {
     if (global.META_AI_BUILD_INFO && global.META_AI_BUILD_INFO.defaultRepo) {
@@ -86,7 +90,7 @@
         automations: { ...defaults.automations, ...(saved.automations || {}) },
       };
       if (saved.onboardingCompleted === undefined) {
-        merged.onboardingCompleted = Boolean(merged.ghToken && merged.wpUrl && merged.metaPageId && merged.aiKey);
+        merged.onboardingCompleted = Boolean(merged.wpUrl && merged.metaPageId && merged.aiKey);
       }
       if (!merged.metaAppId) merged.metaAppId = DEFAULT_META_APP_ID;
       if (!merged.ghRepo) merged.ghRepo = autoRepo;
@@ -150,6 +154,25 @@
     return list;
   }
 
+  function loadJsonStore(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJsonStore(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+    return val;
+  }
+
+  function loadDirectReport() { return loadJsonStore(REPORT_KEY, null); }
+  function saveDirectReport(report) { return saveJsonStore(REPORT_KEY, report); }
+  function loadDirectPosts() { return loadJsonStore(POSTS_KEY, []); }
+  function saveDirectPosts(posts) { return saveJsonStore(POSTS_KEY, (posts || []).slice(-100)); }
+
   function b64ToBytes(b64) {
     const bin = atob(b64);
     const out = new Uint8Array(bin.length);
@@ -209,7 +232,29 @@
   async function testGitHubConnection(cfg) {
     const repo = (cfg.ghRepo || detectDefaultRepo()).trim();
     const data = await ghRequest(`/repos/${repo}`, cfg.ghToken || "");
-    return { repo: data.full_name, private: data.private, defaultBranch: data.default_branch, hasToken: Boolean(cfg.ghToken) };
+    const canPush = Boolean(data.permissions && (data.permissions.push || data.permissions.admin));
+    return { repo: data.full_name, private: data.private, defaultBranch: data.default_branch, hasToken: Boolean(cfg.ghToken), canPush };
+  }
+
+  async function resolveWritableRepo(cfg) {
+    if (!cfg.ghToken) {
+      throw new Error("Add your GitHub Personal Access Token (optional Cloud setup) first.");
+    }
+    let repo = (cfg.ghRepo || "").trim();
+    if (repo) {
+      try {
+        const info = await ghRequest(`/repos/${repo}`, cfg.ghToken);
+        if (info.permissions && (info.permissions.push || info.permissions.admin)) {
+          return info.full_name || repo;
+        }
+      } catch {}
+    }
+    const forked = await githubGetUserAndFork(cfg.ghToken, true);
+    if (!forked.exists) {
+      throw new Error("Could not create your GitHub fork automatically. Run campaigns directly in-app or retry Connect & Auto-Fork.");
+    }
+    saveConfig({ ghRepo: forked.repo });
+    return forked.repo;
   }
 
   function sealGitHubSecret(publicKeyB64, secretValue) {
@@ -223,11 +268,11 @@
   }
 
   async function githubSyncAll(cfg) {
-    if (!cfg.ghToken || !cfg.ghRepo) {
+    if (!cfg.ghToken) {
       throw new Error("Enter a GitHub Personal Access Token (PAT) first to push encrypted secrets.");
     }
     const cleanUrl = (cfg.wpUrl || "").trim().replace(/\/$/, "");
-    const repo = cfg.ghRepo.trim();
+    const repo = await resolveWritableRepo(cfg);
 
     const agentConfig = {
       store_name: cfg.storeName || "My E-Commerce Brand",
@@ -299,15 +344,16 @@
   }
 
   async function githubTriggerWorkflow(cfg, mode = "daily", dryRun = false, productId = "0") {
-    if (!cfg.ghToken || !cfg.ghRepo) throw new Error("Add your GitHub Personal Access Token in Setup Step 1 to trigger remote workflows.");
-    await ghRequest(`/repos/${cfg.ghRepo.trim()}/actions/workflows/daily_marketing.yml/dispatches`, cfg.ghToken, {
+    if (!cfg.ghToken) throw new Error("Add your GitHub Personal Access Token to trigger cloud workflows.");
+    const repo = await resolveWritableRepo(cfg);
+    await ghRequest(`/repos/${repo}/actions/workflows/daily_marketing.yml/dispatches`, cfg.ghToken, {
       method: "POST",
       body: JSON.stringify({
         ref: "main",
         inputs: { mode, product_id: String(productId || "0"), dry_run: dryRun ? "true" : "false" },
       }),
     });
-    addLog("Workflow", `Triggered ${mode} pipeline (dry_run=${dryRun}, product_id=${productId || 0})`, "success");
+    addLog("Workflow", `Triggered cloud ${mode} pipeline on ${repo} (dry_run=${dryRun}, product_id=${productId || 0})`, "success");
     return true;
   }
 
@@ -336,10 +382,9 @@
   }
 
   function isStepComplete(cfg, step) {
-    if (step === 1) return Boolean(cfg.ghRepo && cfg.ghToken);
-    if (step === 2) return Boolean(cfg.wpUrl && /^https?:\/\//i.test(cfg.wpUrl.trim()) && cfg.wpApiKey);
-    if (step === 3) return Boolean(cfg.metaPageId && cfg.metaPageToken);
-    if (step === 4) return Boolean(cfg.aiKey);
+    if (step === 1) return Boolean(cfg.wpUrl && /^https?:\/\//i.test(cfg.wpUrl.trim()) && cfg.wpApiKey);
+    if (step === 2) return Boolean(cfg.metaPageId && cfg.metaPageToken);
+    if (step === 3) return Boolean(cfg.aiKey);
     return true;
   }
 
@@ -582,6 +627,429 @@
     return res;
   }
 
+  function wrapLines(ctx, text, maxWidth, maxLines = 2) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = "";
+    for (const w of words) {
+      const test = cur ? `${cur} ${w}` : w;
+      if (ctx.measureText(test).width > maxWidth && cur) {
+        lines.push(cur);
+        cur = w;
+        if (lines.length >= maxLines) break;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur && lines.length < maxLines) lines.push(cur);
+    return lines;
+  }
+
+  function loadCorsImage(url) {
+    return new Promise((resolve) => {
+      if (!url || typeof Image === "undefined") return resolve(null);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      const timer = setTimeout(() => resolve(null), 9000);
+      img.onload = () => { clearTimeout(timer); resolve(img); };
+      img.onerror = () => { clearTimeout(timer); resolve(null); };
+      img.src = url;
+    });
+  }
+
+  async function renderProductPoster(product, cfg, hookText = "") {
+    if (typeof document === "undefined") return { dataUrl: "", blob: null, usedProductImage: false };
+    const W = 1080;
+    const H = 1080;
+    const cvs = document.createElement("canvas");
+    cvs.width = W;
+    cvs.height = H;
+    const ctx = cvs.getContext("2d");
+    if (!ctx) return { dataUrl: "", blob: null, usedProductImage: false };
+
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, cfg.brandPrimary || "#0866FF");
+    grad.addColorStop(1, "#0B1F4D");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Store badge
+    ctx.fillStyle = cfg.brandAccent || "#0082FB";
+    ctx.beginPath();
+    ctx.roundRect(60, 46, 440, 60, 24);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "700 26px sans-serif";
+    ctx.fillText(String(cfg.storeName || "META STORE").toUpperCase().slice(0, 26), 86, 85);
+
+    // Product showcase box
+    ctx.fillStyle = "#F8FAFC";
+    ctx.beginPath();
+    ctx.roundRect(80, 138, 920, 580, 28);
+    ctx.fill();
+
+    let usedProductImage = false;
+    const img = await loadCorsImage(product.image_url);
+    if (img && img.width > 0 && img.height > 0) {
+      const scale = Math.min(820 / img.width, 500 / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      try {
+        ctx.drawImage(img, 540 - dw / 2, 428 - dh / 2, dw, dh);
+        usedProductImage = true;
+      } catch {
+        usedProductImage = false;
+      }
+    }
+    if (!usedProductImage) {
+      ctx.fillStyle = "#64748B";
+      ctx.font = "700 32px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(String(product.name || "FEATURED PRODUCT").slice(0, 32), 540, 435);
+      ctx.textAlign = "left";
+    }
+
+    const reg = String(product.regular_price || "").trim();
+    const price = String(product.price || "").trim();
+    const cur = product.currency || cfg.currency || "BDT";
+    if (reg && price && reg !== price) {
+      ctx.fillStyle = "#E11D48";
+      ctx.beginPath();
+      ctx.roundRect(745, 162, 230, 58, 16);
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "700 24px sans-serif";
+      ctx.fillText("SPECIAL OFFER", 772, 199);
+    }
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "700 46px sans-serif";
+    let ty = 780;
+    for (const line of wrapLines(ctx, product.name || "Featured Product", 940, 2)) {
+      ctx.fillText(line, 64, ty);
+      ty += 56;
+    }
+
+    ctx.fillStyle = "#CBD5E1";
+    ctx.font = "500 27px sans-serif";
+    ctx.fillText(String(hookText || "Cash on Delivery Available").slice(0, 58), 64, ty + 8);
+
+    ctx.fillStyle = "#FACC15";
+    ctx.font = "800 52px sans-serif";
+    ctx.fillText(price ? `${price} ${cur}` : "Check Inbox", 64, 998);
+
+    ctx.fillStyle = cfg.brandAccent || "#0082FB";
+    ctx.beginPath();
+    ctx.roundRect(625, 942, 390, 76, 22);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "700 30px sans-serif";
+    ctx.fillText("ORDER VIA INBOX >", 666, 991);
+
+    let dataUrl = "";
+    let blob = null;
+    try {
+      dataUrl = cvs.toDataURL("image/png");
+      blob = await new Promise((res) => cvs.toBlob(res, "image/png"));
+    } catch {}
+    return { dataUrl, blob, usedProductImage };
+  }
+
+  async function uploadToImgbb(blob, apiKey) {
+    if (!blob || !apiKey) return null;
+    const b64 = await new Promise((resolve) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || "").split(",")[1] || "");
+      r.onerror = () => resolve("");
+      r.readAsDataURL(blob);
+    });
+    if (!b64) return null;
+    const fd = new FormData();
+    fd.append("image", b64);
+    const resp = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey.trim())}`, { method: "POST", body: fd });
+    if (!resp.ok) return null;
+    const j = await resp.json();
+    return j?.data?.url || null;
+  }
+
+  async function publishToMetaPlatforms(cfg, { caption, productImageUrl = "", posterBlob = null, usedProductImage = false, platforms = null, productId = 0 }) {
+    const published = [];
+    const errors = [];
+    const allowFb = platforms ? platforms.includes("facebook") : cfg.automations?.autoPosting !== false;
+    const allowIg = platforms ? platforms.includes("instagram") : cfg.automations?.autoPosting !== false;
+    const allowTh = platforms ? platforms.includes("threads") : cfg.automations?.autoPosting !== false;
+
+    let publicHttpsUrl = /^https:\/\//i.test(productImageUrl) ? productImageUrl : "";
+    if (posterBlob && cfg.imgbbKey && (usedProductImage || !publicHttpsUrl)) {
+      const hosted = await uploadToImgbb(posterBlob, cfg.imgbbKey).catch(() => null);
+      if (hosted) publicHttpsUrl = hosted;
+    }
+
+    if (allowFb && cfg.metaPageId && cfg.metaPageToken) {
+      try {
+        let resp;
+        if (usedProductImage && posterBlob) {
+          const fd = new FormData();
+          fd.append("source", posterBlob, "campaign-poster.png");
+          fd.append("caption", caption);
+          fd.append("access_token", cfg.metaPageToken);
+          resp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.metaPageId)}/photos`, { method: "POST", body: fd });
+        } else if (publicHttpsUrl) {
+          const params = new URLSearchParams({ url: publicHttpsUrl, caption, access_token: cfg.metaPageToken });
+          resp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.metaPageId)}/photos`, { method: "POST", body: params });
+        } else if (posterBlob) {
+          const fd = new FormData();
+          fd.append("source", posterBlob, "campaign-poster.png");
+          fd.append("caption", caption);
+          fd.append("access_token", cfg.metaPageToken);
+          resp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.metaPageId)}/photos`, { method: "POST", body: fd });
+        } else {
+          const params = new URLSearchParams({ message: caption, access_token: cfg.metaPageToken });
+          resp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.metaPageId)}/feed`, { method: "POST", body: params });
+        }
+        const data = await resp.json();
+        if (!resp.ok || data.error) throw new Error(data.error?.message || `Facebook HTTP ${resp.status}`);
+        const postId = data.post_id || data.id;
+        published.push({ platform: "facebook_page", id: postId, url: `https://www.facebook.com/${postId}`, product_id: productId, created_at: new Date().toISOString() });
+        addLog("Facebook", `Published campaign post ${postId}`, "success");
+      } catch (e) {
+        errors.push(`Facebook: ${e.message}`);
+        addLog("Facebook", `Publish failed: ${e.message}`, "error");
+      }
+    }
+
+    if (allowIg && cfg.metaIgId && cfg.metaPageToken && publicHttpsUrl) {
+      try {
+        const cResp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.metaIgId)}/media`, {
+          method: "POST",
+          body: new URLSearchParams({ image_url: publicHttpsUrl, caption: caption.slice(0, 2100), access_token: cfg.metaPageToken }),
+        });
+        const cData = await cResp.json();
+        if (!cResp.ok || !cData.id) throw new Error(cData.error?.message || "IG media container failed");
+        await new Promise((r) => setTimeout(r, 4000));
+        const pResp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.metaIgId)}/media_publish`, {
+          method: "POST",
+          body: new URLSearchParams({ creation_id: cData.id, access_token: cfg.metaPageToken }),
+        });
+        const pData = await pResp.json();
+        if (!pResp.ok || !pData.id) throw new Error(pData.error?.message || "IG publish failed");
+        published.push({ platform: "instagram", id: pData.id, url: "https://www.instagram.com/", product_id: productId, created_at: new Date().toISOString() });
+        addLog("Instagram", `Published media ${pData.id}`, "success");
+      } catch (e) {
+        errors.push(`Instagram: ${e.message}`);
+      }
+    }
+
+    if (allowTh && cfg.metaThreadsId && cfg.metaThreadsToken) {
+      try {
+        const thParams = {
+          media_type: publicHttpsUrl ? "IMAGE" : "TEXT",
+          text: caption.slice(0, 490),
+          access_token: cfg.metaThreadsToken,
+        };
+        if (publicHttpsUrl) thParams.image_url = publicHttpsUrl;
+        const cResp = await fetch(`https://graph.threads.net/v1.0/${encodeURIComponent(cfg.metaThreadsId)}/threads`, {
+          method: "POST",
+          body: new URLSearchParams(thParams),
+        });
+        const cData = await cResp.json();
+        if (!cResp.ok || !cData.id) throw new Error(cData.error?.message || "Threads container failed");
+        await new Promise((r) => setTimeout(r, 3000));
+        const pResp = await fetch(`https://graph.threads.net/v1.0/${encodeURIComponent(cfg.metaThreadsId)}/threads_publish`, {
+          method: "POST",
+          body: new URLSearchParams({ creation_id: cData.id, access_token: cfg.metaThreadsToken }),
+        });
+        const pData = await pResp.json();
+        if (!pResp.ok || !pData.id) throw new Error(pData.error?.message || "Threads publish failed");
+        published.push({ platform: "threads", id: pData.id, url: "https://www.threads.net/", product_id: productId, created_at: new Date().toISOString() });
+        addLog("Threads", `Published thread ${pData.id}`, "success");
+      } catch (e) {
+        errors.push(`Threads: ${e.message}`);
+      }
+    }
+
+    if (published.length > 0) {
+      const existing = loadDirectPosts();
+      saveDirectPosts([...existing, ...published]);
+    }
+    return { published, errors, publicHttpsUrl };
+  }
+
+  async function runDirectEngagement(cfg, dryRun = false) {
+    const summary = { posts_checked: 0, total_reactions: 0, total_comments: 0, replies_sent: 0 };
+    if (!cfg.metaPageId || !cfg.metaPageToken) return summary;
+
+    const replied = new Set(loadJsonStore(REPLIED_KEY, []));
+    const resp = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.metaPageId)}/published_posts?fields=id,message,reactions.summary(true),comments{id,message,from}&limit=8&access_token=${encodeURIComponent(cfg.metaPageToken)}`
+    );
+    if (!resp.ok) return summary;
+    const data = await resp.json();
+    const posts = Array.isArray(data.data) ? data.data : [];
+
+    for (const p of posts) {
+      summary.posts_checked += 1;
+      summary.total_reactions += Number(p.reactions?.summary?.total_count || 0);
+      const comments = p.comments?.data || [];
+      for (const c of comments) {
+        summary.total_comments += 1;
+        if (!c.id || replied.has(c.id)) continue;
+        if (c.from && String(c.from.id) === String(cfg.metaPageId)) continue;
+        if (!dryRun && cfg.automations?.autoReply !== false) {
+          let replyText = "Thank you for reaching out. Please message our Inbox to confirm price, delivery, and order.";
+          if (cfg.aiKey) {
+            try {
+              const ai = await generateAiContent(cfg, {
+                name: c.message || "Customer comment",
+                short_description: `Write a short polite 1-sentence ${cfg.targetLanguage || "bilingual Bangla + English"} reply inviting customer to Messenger Inbox. Comment was: ${c.message}`,
+              }, "caption");
+              if (ai?.caption) replyText = ai.caption.slice(0, 260);
+            } catch {}
+          }
+          const rPost = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(c.id)}/comments`, {
+            method: "POST",
+            body: new URLSearchParams({ message: replyText, access_token: cfg.metaPageToken }),
+          });
+          if (rPost.ok) {
+            summary.replies_sent += 1;
+            replied.add(c.id);
+          }
+        }
+      }
+    }
+    saveJsonStore(REPLIED_KEY, Array.from(replied).slice(-500));
+    addLog("Engagement", `Checked ${summary.posts_checked} posts (${summary.total_reactions} reactions, ${summary.replies_sent} AI replies)`, "success");
+    return summary;
+  }
+
+  async function runDirectMarketingPipeline(cfg, opts = {}) {
+    const mode = opts.mode || "daily";
+    const dryRun = Boolean(opts.dryRun);
+    const productId = opts.productId && String(opts.productId) !== "0" ? String(opts.productId) : "";
+    const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : () => {};
+
+    if (mode === "engagement") {
+      onProgress("Checking live Facebook Page reactions & comments...");
+      const engagement = await runDirectEngagement(cfg, dryRun);
+      const prev = loadDirectReport() || {};
+      const updated = { ...prev, engagement, generated_at: new Date().toISOString() };
+      saveDirectReport(updated);
+      return { mode, dryRun, report: updated, published: [], errors: [] };
+    }
+
+    onProgress("1/5 CatalogAgent: Loading WooCommerce products...");
+    let catalog = Array.isArray(opts.products) && opts.products.length > 0 ? opts.products : await fetchWooCommerceProducts(cfg).catch(() => []);
+    if (catalog.length === 0) {
+      catalog = [{ id: 101, name: `${cfg.storeName || "Store"} Featured Offer`, price: "990", currency: cfg.currency || "BDT", short_description: cfg.deliveryPolicy || "Fast Cash on Delivery" }];
+    }
+
+    let hero = productId ? catalog.find((p) => String(p.id) === productId) : null;
+    if (!hero) {
+      const promoted = new Set(loadJsonStore(PROMOTED_KEY, []).map(String));
+      hero = catalog.find((p) => !promoted.has(String(p.id))) || catalog[0];
+    }
+
+    onProgress(`2/5 CreativeAgent: Generating AI copy for ${hero.name}...`);
+    const aiRes = await generateAiContent(cfg, hero, "caption");
+    const hook = `${hero.name} — ${hero.price ? `${hero.price} ${hero.currency || cfg.currency}` : "Special Offer"}`;
+    const poster = await renderProductPoster(hero, cfg, hook);
+
+    let published = [];
+    let errors = [];
+    let publicUrl = poster.usedProductImage && poster.dataUrl ? poster.dataUrl : (hero.image_url || poster.dataUrl || "");
+
+    if (dryRun) {
+      onProgress("3/5 Dry-Run preview ready (no live Meta post created)...");
+      published = [
+        { platform: "facebook_page", id: `dry_fb_${hero.id}`, status: "dry_run" },
+        ...(cfg.metaIgId ? [{ platform: "instagram", id: `dry_ig_${hero.id}`, status: "dry_run" }] : []),
+        ...(cfg.metaThreadsId ? [{ platform: "threads", id: `dry_th_${hero.id}`, status: "dry_run" }] : []),
+      ];
+    } else {
+      if (!cfg.metaPageId || !cfg.metaPageToken) {
+        throw new Error("Connect your Facebook Page in Step 2 / Accounts before publishing a live campaign.");
+      }
+      onProgress("3/5 MetaPublisherAgent: Publishing campaign to connected channels...");
+      const pubRes = await publishToMetaPlatforms(cfg, {
+        caption: aiRes.caption,
+        productImageUrl: hero.image_url || "",
+        posterBlob: poster.blob,
+        usedProductImage: poster.usedProductImage,
+        productId: hero.id,
+      });
+      published = pubRes.published;
+      errors = pubRes.errors;
+      if (pubRes.publicHttpsUrl) publicUrl = pubRes.publicHttpsUrl;
+      if (published.length > 0) {
+        const promoted = new Set(loadJsonStore(PROMOTED_KEY, []).map(String));
+        promoted.add(String(hero.id));
+        saveJsonStore(PROMOTED_KEY, Array.from(promoted).slice(-100));
+      }
+    }
+
+    onProgress("4/5 EngagementAgent: Syncing live comments & reactions...");
+    const engagement = await runDirectEngagement(cfg, dryRun).catch(() => ({ posts_checked: 0, total_reactions: 0, total_comments: 0, replies_sent: 0 }));
+
+    onProgress("5/5 ReporterAgent: Saving campaign report...");
+    const allPosts = loadDirectPosts();
+    const report = {
+      generated_at: new Date().toISOString(),
+      store_name: cfg.storeName || "My E-Commerce Brand",
+      currency: cfg.currency || "BDT",
+      hero_product: hero,
+      market_blueprint: {
+        demand_score: 92,
+        target_buyers: ["Active online shoppers", "Mobile buyers", "Social commerce buyers"],
+        top_marketplaces: ["Facebook Shop", "Instagram", "WooCommerce Store"],
+        winning_hook: hook,
+      },
+      creative: {
+        public_image_url: publicUrl,
+        group_share_pack: aiRes.caption,
+      },
+      published_posts: allPosts.length > 0 ? allPosts : published,
+      engagement,
+      agent_timeline: [
+        { step: "1. CatalogAgent", summary: `Selected Hero Product #${hero.id}: ${hero.name}` },
+        { step: "2. CreativeAgent", summary: `Generated ${aiRes.provider} marketing copy & 1080x1080 poster` },
+        { step: "3. MetaPublisherAgent", summary: dryRun ? "Prepared Dry-Run preview without posting live" : `Published to ${published.length} Meta channel(s)` },
+        { step: "4. EngagementAgent", summary: `Checked ${engagement.posts_checked} posts (${engagement.total_reactions} reactions, ${engagement.replies_sent} replies)` },
+        { step: "5. Mode", summary: "Executed directly in-app (zero GitHub admin rights required)" },
+      ],
+    };
+    saveDirectReport(report);
+    addLog("Campaign", `${dryRun ? "Dry-Run" : "Live"} campaign finished for ${hero.name} (${published.length} published)`, errors.length ? "warning" : "success");
+    return { mode, dryRun, report, published, errors };
+  }
+
+  async function publishCustomStudioPost(cfg, draft) {
+    if (!cfg.metaPageId || !cfg.metaPageToken) {
+      throw new Error("Connect your Facebook Page in Accounts before publishing.");
+    }
+    const text = [draft.caption || "", draft.hashtags || ""].filter(Boolean).join("\n\n").trim();
+    if (!text) throw new Error("Write or generate a caption first.");
+    const media = String(draft.mediaUrl || "");
+    let posterBlob = null;
+    let usedProductImage = false;
+    if (media.startsWith("data:image/")) {
+      const resp = await fetch(media);
+      posterBlob = await resp.blob();
+      usedProductImage = true;
+    }
+    const pub = await publishToMetaPlatforms(cfg, {
+      caption: text,
+      productImageUrl: /^https:\/\//i.test(media) ? media : "",
+      posterBlob,
+      usedProductImage,
+      platforms: draft.platforms || ["facebook"],
+      productId: draft.productId || 0,
+    });
+    if (pub.published.length === 0) {
+      throw new Error(pub.errors[0] || "Could not publish post to selected Meta channels.");
+    }
+    return pub;
+  }
+
   global.MetaControlHub = {
     DEFAULT_META_APP_ID,
     detectDefaultRepo,
@@ -592,8 +1060,12 @@
     getDrafts,
     saveDraft,
     deleteDraft,
+    loadDirectReport,
+    saveDirectReport,
+    loadDirectPosts,
     githubGetUserAndFork,
     testGitHubConnection,
+    resolveWritableRepo,
     githubSyncAll,
     githubTriggerWorkflow,
     githubGetRuns,
@@ -610,5 +1082,8 @@
     fetchWooCommerceProducts,
     generateAiContent,
     testAiKey,
+    runDirectMarketingPipeline,
+    runDirectEngagement,
+    publishCustomStudioPost,
   };
 })(window);

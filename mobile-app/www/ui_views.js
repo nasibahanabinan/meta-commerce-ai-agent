@@ -284,9 +284,10 @@
   }
 
   function renderAgent(state) {
-    const { cfg, reportData, workflowRuns, logs } = state;
+    const { cfg, reportData, workflowRuns, logs, hubStatusMsg } = state;
     const auto = cfg.automations;
     const aiProvider = !cfg.aiKey ? "Not Configured" : cfg.aiKey.startsWith("sk-or-") ? "OpenRouter Ready" : "Gemini Ready";
+    const cloudReady = Boolean(cfg.ghToken && cfg.ghRepo && cfg.ghRepo !== "nasibahanabinan/meta-commerce-ai-agent");
 
     const row = (key, title, desc, checked, extra = "") => `
       <div class="sub-card">
@@ -311,16 +312,20 @@
         <div class="card-head">
           <div>
             <div class="card-title">AI Marketing Agent</div>
-            <div class="card-sub">7 Autonomous Agents &middot; Hero Product: <b>${esc(reportData.hero_product?.name || "-")}</b></div>
+            <div class="card-sub">Direct In-App Engine Active &middot; Hero Product: <b>${esc(reportData.hero_product?.name || "-")}</b></div>
           </div>
-          <span class="status-pill ${cfg.aiKey ? "blue" : "pending"}">${aiProvider}</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <span class="status-pill connected">In-App Ready</span>
+            <span class="status-pill ${cfg.aiKey ? "blue" : "pending"}">${aiProvider}</span>
+          </div>
         </div>
         <div class="actions">
           <button class="btn btn-outline btn-sm" data-action="run-dry">Test Run (Dry)</button>
           <button class="btn btn-primary btn-sm" data-action="run-live">Run Campaign Live</button>
           <button class="btn btn-ai btn-sm" data-action="run-eng">Sync DM &amp; Comments</button>
-          <button class="btn btn-outline btn-sm" data-action="refresh-runs">Refresh Status</button>
+          ${cloudReady ? `<button class="btn btn-outline btn-sm" data-action="run-cloud">Run Cloud (GitHub)</button>` : ""}
         </div>
+        ${hubStatusMsg ? `<div class="info-box" style="margin-top:12px;border-color:#B6D4FE;background:var(--primary-soft);">${hubStatusMsg}</div>` : ""}
       </div>
 
       <div class="grid-2">
@@ -342,14 +347,18 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><div><div class="card-title">Automation Activity Logs</div><div class="card-sub">Repository: ${esc(cfg.ghRepo)}</div></div></div>
-        ${workflowRuns.length === 0 ? `<div class="info-box">No GitHub Actions runs loaded yet. Select <b>Refresh Status</b> above to inspect recent runs.</div>` : workflowRuns.map((r) => `
-          <div class="timeline-item">
-            <b>${esc(r.name)} &mdash; ${esc(r.conclusion || r.status)}</b>
+        <div class="card-head">
+          <div><div class="card-title">Automation Activity Logs</div><div class="card-sub">Direct in-app runs &amp; optional GitHub cloud status</div></div>
+          ${cfg.ghToken ? `<button class="btn btn-outline btn-sm" data-action="refresh-runs">Refresh Cloud Runs</button>` : ""}
+        </div>
+        ${logs.slice(0, 8).map((l) => `
+          <div class="timeline-item"><b>${esc(l.category)}</b><span>${esc(l.message)} &middot; ${esc(new Date(l.at).toLocaleTimeString())}</span></div>`).join("")}
+        ${workflowRuns.slice(0, 4).map((r) => `
+          <div class="timeline-item" style="border-color:#31A24C;">
+            <b>Cloud Action: ${esc(r.name)} &mdash; ${esc(r.conclusion || r.status)}</b>
             <span>${esc(new Date(r.created_at).toLocaleString())}</span>
           </div>`).join("")}
-        ${logs.slice(0, 5).map((l) => `
-          <div class="timeline-item"><b>${esc(l.category)}</b><span>${esc(l.message)}</span></div>`).join("")}
+        ${logs.length === 0 && workflowRuns.length === 0 ? `<div class="info-box">Click <b>Run Campaign Live</b> or <b>Test Run (Dry)</b> above to launch your first marketing cycle.</div>` : ""}
       </div>
     `;
   }
@@ -395,6 +404,7 @@
             </div>
             <div class="input-group"><label>Schedule Date &amp; Time</label><input id="inScheduleAt" type="datetime-local" value="${esc(studioDraft.scheduleAt || "")}" /></div>
             <div class="actions">
+              <button id="btnPublishNow" class="btn btn-success btn-sm">Publish Now</button>
               <button id="btnSaveDraft" class="btn btn-outline btn-sm">Save Draft</button>
               <button id="btnSchedulePost" class="btn btn-primary btn-sm">Schedule Post</button>
               ${studioDraft.productId ? `<button id="btnMarketThisProd" class="btn btn-ai btn-sm">Market via AI Agent</button>` : ""}
@@ -534,20 +544,7 @@
           ${hubStatusMsg ? `<div id="hubStatus" class="info-box" style="margin-bottom:12px;border-color:#B6D4FE;background:var(--primary-soft);">${hubStatusMsg}</div>` : `<div id="hubStatus" class="info-box" style="margin-bottom:12px;">Expand any step below to configure, verify, and save.</div>`}
 
           <details class="wizard-step" open>
-            <summary><span>Step 1: GitHub Auto-Fork &amp; Connection</span><span class="status-pill ${cfg.ghRepo ? "connected" : "pending"}">${cfg.ghRepo ? "Linked" : "Pending"}</span></summary>
-            <div class="info-box" style="margin-bottom:12px;">Linked Repository: <code>${esc(cfg.ghRepo)}</code>. Reports sync automatically; add a PAT to push encrypted secrets or trigger workflows.</div>
-            ${pwInput("inGhToken", "GitHub Personal Access Token (repo + workflow)", cfg.ghToken, "ghp_...")}
-            <div class="input-group"><label>GitHub Repository (owner/repo)</label><input id="inGhRepo" value="${esc(cfg.ghRepo)}" /></div>
-            <div class="actions">
-              <button id="btnGhConnect" class="btn btn-primary btn-sm">Connect &amp; Auto-Fork</button>
-              <button id="btnTestGh" class="btn btn-outline btn-sm">Test Connection</button>
-              <button class="btn btn-success btn-sm save-setup-btn">Save</button>
-              <a class="btn btn-outline btn-sm" target="_blank" href="${tokenUrl}">Create PAT</a>
-            </div>
-          </details>
-
-          <details class="wizard-step">
-            <summary><span>Step 2: WooCommerce API &amp; Store Configuration</span><span class="status-pill ${cfg.wpUrl ? "connected" : "pending"}">${cfg.wpUrl ? "Configured" : "Pending"}</span></summary>
+            <summary><span>Step 1: WooCommerce API &amp; Store Configuration</span><span class="status-pill ${cfg.wpUrl ? "connected" : "pending"}">${cfg.wpUrl ? "Configured" : "Required"}</span></summary>
             <div class="input-group"><label>WordPress / WooCommerce Store URL</label><input id="inWpUrl" value="${esc(cfg.wpUrl)}" placeholder="https://yourstore.com" /></div>
             <div class="grid-2">
               <div class="input-group"><label>Store Name</label><input id="inStoreName" value="${esc(cfg.storeName)}" /></div>
@@ -562,7 +559,7 @@
           </details>
 
           <details class="wizard-step">
-            <summary><span>Step 3: Meta OAuth &mdash; Facebook, Instagram, Messenger &amp; Threads</span><span class="status-pill ${cfg.metaPageId ? "connected" : "pending"}">${cfg.metaPageId ? "Connected" : "Pending"}</span></summary>
+            <summary><span>Step 2: Meta OAuth &mdash; Facebook, Instagram, Messenger &amp; Threads</span><span class="status-pill ${cfg.metaPageId ? "connected" : "pending"}">${cfg.metaPageId ? "Connected" : "Required"}</span></summary>
             <div class="actions" style="margin-bottom:10px;">
               <button id="btnMetaOAuth" class="btn btn-primary btn-sm">Connect Facebook + IG + Messenger</button>
               <button id="btnDiscoverPages" class="btn btn-outline btn-sm">Refresh Pages &amp; IG</button>
@@ -599,7 +596,7 @@
           </details>
 
           <details class="wizard-step">
-            <summary><span>Step 4: OpenRouter / Gemini API &amp; Alerts</span><span class="status-pill ${cfg.aiKey ? "connected" : "pending"}">${cfg.aiKey ? "Key Saved" : "Pending"}</span></summary>
+            <summary><span>Step 3: OpenRouter / Gemini API &amp; Alerts</span><span class="status-pill ${cfg.aiKey ? "connected" : "pending"}">${cfg.aiKey ? "Key Saved" : "Required"}</span></summary>
             ${pwInput("inAiKey", "OpenRouter (sk-or-...) or Gemini (AIza...) API Key", cfg.aiKey, "sk-or-v1-... or AIza...")}
             <div class="grid-2">
               ${pwInput("inImgbbKey", "ImgBB API Key (IG Poster Hosting)", cfg.imgbbKey, "Optional")}
@@ -613,22 +610,36 @@
           </details>
 
           <details class="wizard-step">
-            <summary><span>Step 5: WordPress Deployment &amp; Plugin ZIP</span><span class="status-pill blue">Ready</span></summary>
-            <div class="card-sub" style="margin-bottom:12px;">Encrypt and push secrets to GitHub Actions, then export your pre-configured WordPress plugin ZIP.</div>
+            <summary><span>Step 4: WordPress Deployment &amp; Plugin ZIP</span><span class="status-pill blue">Optional</span></summary>
+            <div class="card-sub" style="margin-bottom:12px;">Download your pre-configured WordPress plugin ZIP and verify your WooCommerce connection.</div>
             <div class="actions">
-              <button id="btnSyncGitHub" class="btn btn-primary btn-sm">Push Secrets &amp; Config to GitHub</button>
               <button id="btnExportZip" class="btn btn-success btn-sm">Download Plugin (.zip)</button>
               <button id="btnVerifyStore2" class="btn btn-outline btn-sm">Verify WordPress</button>
             </div>
           </details>
 
           <details class="wizard-step">
-            <summary><span>Step 6: Remote Marketing Automation Pipeline</span><span class="status-pill blue">7 Agents</span></summary>
+            <summary><span>Step 5: 24/7 Cloud Automation (GitHub Auto-Fork)</span><span class="status-pill ${cfg.ghToken ? "connected" : "blue"}">${cfg.ghToken ? "Configured" : "Optional"}</span></summary>
+            <div class="info-box" style="margin-bottom:12px;">Optional: Direct in-app AI campaigns work without GitHub. Connect &amp; Auto-Fork your own GitHub repo only if you want daily automated cloud runs while your device is offline.</div>
+            ${pwInput("inGhToken", "GitHub Personal Access Token (repo + workflow)", cfg.ghToken, "ghp_...")}
+            <div class="input-group"><label>GitHub Repository (auto-forked owner/repo)</label><input id="inGhRepo" value="${esc(cfg.ghRepo)}" /></div>
+            <div class="actions">
+              <button id="btnGhConnect" class="btn btn-primary btn-sm">Connect &amp; Auto-Fork</button>
+              <button id="btnSyncGitHub" class="btn btn-outline btn-sm">Push Secrets to My Fork</button>
+              <button id="btnTestGh" class="btn btn-outline btn-sm">Test Connection</button>
+              <button class="btn btn-success btn-sm save-setup-btn">Save</button>
+              <a class="btn btn-outline btn-sm" target="_blank" href="${tokenUrl}">Create PAT</a>
+            </div>
+          </details>
+
+          <details class="wizard-step">
+            <summary><span>Step 6: Marketing Pipeline Execution</span><span class="status-pill blue">Ready</span></summary>
             <div class="actions" style="margin-bottom:10px;">
               <button id="btnRunDry" class="btn btn-outline btn-sm">Test Run (Dry)</button>
               <button id="btnRunLive" class="btn btn-primary btn-sm">Run Campaign Live</button>
               <button id="btnRunEng" class="btn btn-ai btn-sm">Sync DM &amp; Comments</button>
-              <button id="btnRefreshRuns" class="btn btn-outline btn-sm">Refresh Runs</button>
+              ${cfg.ghToken ? `<button id="btnRunCloudLive" class="btn btn-outline btn-sm">Trigger Cloud (GitHub)</button>` : ""}
+              <button id="btnRefreshRuns" class="btn btn-outline btn-sm">Refresh Cloud Runs</button>
             </div>
             ${workflowRuns.slice(0, 4).map((r) => `<div class="timeline-item"><b>${esc(r.name)} &mdash; ${esc(r.conclusion || r.status)}</b><span>${esc(new Date(r.created_at).toLocaleString())}</span></div>`).join("")}
           </details>
@@ -680,34 +691,24 @@
     const cleanWp = (cfg.wpUrl || "https://yourstore.com").replace(/\/$/, "");
     const webhookUrl = `${cleanWp}/wp-json/meta-ai/v1/meta-webhook`;
     const tokenUrl = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Meta+Marketing+Automation+Suite";
-    const isReq = step <= 4;
+    const isReq = step <= 3;
     const stepTitles = [
-      "GitHub Connection",
       "WooCommerce Store",
       "Meta Social OAuth",
       "AI Brain (Gemini / OpenRouter)",
-      "WordPress Plugin & Secrets",
+      "WordPress Plugin ZIP",
+      "24/7 Cloud Scheduler (GitHub)",
       "Automation Preferences",
     ];
 
     const chips = [1, 2, 3, 4, 5, 6].map((n) => {
-      const done = n < step || (n <= 4 && global.MetaControlHub.isStepComplete(cfg, n));
+      const done = n < step || (n <= 3 && global.MetaControlHub.isStepComplete(cfg, n));
       const cls = n === step ? "active" : done ? "done" : "locked";
       return `<button type="button" class="step-chip ${cls}" data-wiz-jump="${n}">Step ${n}</button>`;
     }).join("");
 
     let body = "";
     if (step === 1) {
-      body = `
-        <div class="info-box" style="margin-bottom:12px;">Linked Repository: <code>${esc(cfg.ghRepo)}</code>. Create and save a GitHub Personal Access Token (<code>repo</code> + <code>workflow</code> scope) to enable AI marketing automation.</div>
-        ${pwInput("inGhToken", "GitHub Personal Access Token (Required)", cfg.ghToken, "ghp_...")}
-        <div class="input-group"><label>GitHub Repository (owner/repo)</label><input id="inGhRepo" value="${esc(cfg.ghRepo)}" /></div>
-        <div class="actions">
-          <button id="btnGhConnect" class="btn btn-outline btn-sm">Connect &amp; Auto-Fork</button>
-          <button id="btnTestGh" class="btn btn-outline btn-sm">Test Connection</button>
-          <a class="btn btn-outline btn-sm" target="_blank" href="${tokenUrl}">Create PAT</a>
-        </div>`;
-    } else if (step === 2) {
       body = `
         <div class="info-box" style="margin-bottom:12px;">Enter your WordPress / WooCommerce store details so the AI agent can sync your live catalog and orders.</div>
         <div class="input-group"><label>WordPress / WooCommerce Store URL (Required)</label><input id="inWpUrl" value="${esc(cfg.wpUrl)}" placeholder="https://yourstore.com" /></div>
@@ -721,7 +722,7 @@
           <button id="btnVerifyStore" class="btn btn-outline btn-sm">Test WooCommerce</button>
           <button id="btnExportZip" class="btn btn-outline btn-sm">Download Plugin (.zip)</button>
         </div>`;
-    } else if (step === 3) {
+    } else if (step === 2) {
       body = `
         <div class="info-box" style="margin-bottom:12px;">Connect your Facebook Page (Required) to unlock posting, Instagram Business sync, and Messenger DM closing.</div>
         <div class="actions" style="margin-bottom:10px;">
@@ -753,7 +754,7 @@
           <button id="btnSubMessenger" class="btn btn-outline btn-sm">Subscribe Messenger</button>
           <button id="btnDiscoverThreads" class="btn btn-outline btn-sm">Fetch Threads ID</button>
         </div>`;
-    } else if (step === 4) {
+    } else if (step === 3) {
       body = `
         <div class="info-box" style="margin-bottom:12px;">Add a Gemini (<code>AIza...</code>) or OpenRouter (<code>sk-or-...</code>) API key for AI copywriting, replies, and sales closing.</div>
         ${pwInput("inAiKey", "OpenRouter or Gemini API Key (Required)", cfg.aiKey, "sk-or-v1-... or AIza...")}
@@ -765,13 +766,22 @@
         <div class="actions">
           <button id="btnTestAiKey" class="btn btn-ai btn-sm">Test AI Key</button>
         </div>`;
-    } else if (step === 5) {
+    } else if (step === 4) {
       body = `
-        <div class="info-box" style="margin-bottom:12px;">Push your encrypted keys to GitHub Actions and download your pre-configured WordPress plugin ZIP (or skip if already installed).</div>
+        <div class="info-box" style="margin-bottom:12px;">Download and activate the pre-configured WordPress plugin ZIP on your WooCommerce site, or skip if it is already installed.</div>
         <div class="actions">
-          <button id="btnSyncGitHub" class="btn btn-primary btn-sm">Push Secrets &amp; Config to GitHub</button>
           <button id="btnExportZip" class="btn btn-success btn-sm">Download Plugin (.zip)</button>
           <button id="btnVerifyStore" class="btn btn-outline btn-sm">Verify WordPress</button>
+        </div>`;
+    } else if (step === 5) {
+      body = `
+        <div class="info-box" style="margin-bottom:12px;">Optional: Direct in-app AI campaigns work immediately without GitHub. Only connect &amp; auto-fork your own GitHub repo if you want 24/7 background cloud schedules.</div>
+        ${pwInput("inGhToken", "GitHub Personal Access Token (Optional)", cfg.ghToken, "ghp_...")}
+        <div class="input-group"><label>Your Forked GitHub Repo (owner/repo)</label><input id="inGhRepo" value="${esc(cfg.ghRepo)}" /></div>
+        <div class="actions">
+          <button id="btnGhConnect" class="btn btn-primary btn-sm">Connect &amp; Auto-Fork</button>
+          <button id="btnSyncGitHub" class="btn btn-outline btn-sm">Push Secrets to Fork</button>
+          <a class="btn btn-outline btn-sm" target="_blank" href="${tokenUrl}">Create PAT</a>
         </div>`;
     } else {
       body = `
