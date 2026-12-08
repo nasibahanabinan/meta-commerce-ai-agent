@@ -1,4 +1,4 @@
-name: Build WordPress Plugin ZIP & Android APK
+name: Build Android APK
 
 on:
   workflow_dispatch:
@@ -17,17 +17,16 @@ permissions:
   contents: write
 
 jobs:
-  build-packages:
+  build-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: PHP Syntax Lint & Package WordPress Plugin ZIP
+      - name: Lint WordPress Plugin Template for In-App Bundling
         run: |
           php -l wordpress-plugin/meta-ai-marketing-connector/meta-ai-marketing-connector.php
           mkdir -p dist
-          (cd wordpress-plugin && zip -r ../dist/meta-ai-marketing-connector.zip meta-ai-marketing-connector)
 
       - name: Setup Node & Java for Capacitor Android APK
         uses: actions/setup-node@v4
@@ -38,7 +37,7 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Sync Latest Plugin Template into Mobile App & Build APK
+      - name: Sync Plugin Bundle into App & Build Android APK
         run: |
           python3 -m pip install pillow numpy --quiet
           python3 scripts/sync_plugin_to_app.py
@@ -52,21 +51,23 @@ jobs:
           ./gradlew assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../../dist/MetaCommerceAgent.apk
 
-      - name: Upload Downloadable Plugin ZIP & Android APK
+      - name: Upload Downloadable Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: meta-commerce-ai-dist
-          path: |
-            dist/meta-ai-marketing-connector.zip
-            dist/MetaCommerceAgent.apk
+          name: meta-commerce-ai-apk
+          path: dist/MetaCommerceAgent.apk
           retention-days: 30
 
-      - name: Publish Direct APK & Plugin Release
+      - name: Remove Legacy Plugin ZIP Asset from Release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release delete-asset latest meta-ai-marketing-connector.zip -y || true
+
+      - name: Publish Android APK Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Latest Android APK & Plugin ZIP' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Latest Android APK' }}
           make_latest: true
-          files: |
-            dist/meta-ai-marketing-connector.zip
-            dist/MetaCommerceAgent.apk
+          files: dist/MetaCommerceAgent.apk
