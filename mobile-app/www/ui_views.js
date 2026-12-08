@@ -195,8 +195,9 @@
           </div>
           <button id="btnMetaOAuthAcc" class="btn btn-primary">Connect via Facebook</button>
         </div>
-        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;cursor:pointer;">
-          <input id="chkIgEngageAcc" type="checkbox" /> Include optional <code>instagram_manage_comments</code> / <code>messages</code> scopes
+        <label class="check-row">
+          <input id="chkIgEngageAcc" type="checkbox" />
+          <span>Include optional <code>instagram_manage_comments</code> / <code>messages</code> scopes</span>
         </label>
         <div class="info-box">
           <b>OAuth Redirect URI:</b> <code>${esc(redirectUri)}</code>
@@ -526,7 +527,10 @@
 
       inner = `
         <div class="card">
-          <div class="card-head"><div><div class="card-title">Setup &amp; Integrations</div><div class="card-sub">Configure GitHub, WooCommerce, Meta OAuth, AI keys &amp; deployment.</div></div></div>
+          <div class="card-head">
+            <div><div class="card-title">Setup &amp; Integrations</div><div class="card-sub">Configure GitHub, WooCommerce, Meta OAuth, AI keys &amp; deployment.</div></div>
+            <button id="btnOpenWizard" class="btn btn-ai btn-sm">Launch Guided Wizard</button>
+          </div>
           ${hubStatusMsg ? `<div id="hubStatus" class="info-box" style="margin-bottom:12px;border-color:#B6D4FE;background:var(--primary-soft);">${hubStatusMsg}</div>` : `<div id="hubStatus" class="info-box" style="margin-bottom:12px;">Expand any step below to configure, verify, and save.</div>`}
 
           <details class="wizard-step" open>
@@ -563,7 +567,7 @@
               <button id="btnMetaOAuth" class="btn btn-primary btn-sm">Connect Facebook + IG + Messenger</button>
               <button id="btnDiscoverPages" class="btn btn-outline btn-sm">Refresh Pages &amp; IG</button>
             </div>
-            <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);margin-bottom:10px;"><input id="chkIgEngage" type="checkbox" /> Include optional IG comments/messages scopes</label>
+            <label class="check-row"><input id="chkIgEngage" type="checkbox" /> <span>Include optional IG comments / messages scopes</span></label>
             <div class="info-box" style="margin-bottom:12px;">
               <b>OAuth Redirect URI:</b> <code>${esc(redirectUri)}</code>
               <button id="btnCopyOAuthUrl" class="btn btn-outline btn-sm" style="margin-left:8px;">Copy URI</button>
@@ -669,6 +673,153 @@
       ${inner}`;
   }
 
+  function renderOnboarding(state) {
+    const { cfg, discoveredPages = [], hubStatusMsg = "" } = state;
+    const step = Math.max(1, Math.min(6, Number(cfg.onboardingStep || 1)));
+    const redirectUri = global.MetaControlHub.getOAuthRedirectUri(cfg);
+    const cleanWp = (cfg.wpUrl || "https://yourstore.com").replace(/\/$/, "");
+    const webhookUrl = `${cleanWp}/wp-json/meta-ai/v1/meta-webhook`;
+    const tokenUrl = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Meta+Marketing+Automation+Suite";
+    const isReq = step <= 4;
+    const stepTitles = [
+      "GitHub Connection",
+      "WooCommerce Store",
+      "Meta Social OAuth",
+      "AI Brain (Gemini / OpenRouter)",
+      "WordPress Plugin & Secrets",
+      "Automation Preferences",
+    ];
+
+    const chips = [1, 2, 3, 4, 5, 6].map((n) => {
+      const done = n < step || (n <= 4 && global.MetaControlHub.isStepComplete(cfg, n));
+      const cls = n === step ? "active" : done ? "done" : "locked";
+      return `<button type="button" class="step-chip ${cls}" data-wiz-jump="${n}">Step ${n}</button>`;
+    }).join("");
+
+    let body = "";
+    if (step === 1) {
+      body = `
+        <div class="info-box" style="margin-bottom:12px;">Linked Repository: <code>${esc(cfg.ghRepo)}</code>. Create and save a GitHub Personal Access Token (<code>repo</code> + <code>workflow</code> scope) to enable AI marketing automation.</div>
+        ${pwInput("inGhToken", "GitHub Personal Access Token (Required)", cfg.ghToken, "ghp_...")}
+        <div class="input-group"><label>GitHub Repository (owner/repo)</label><input id="inGhRepo" value="${esc(cfg.ghRepo)}" /></div>
+        <div class="actions">
+          <button id="btnGhConnect" class="btn btn-outline btn-sm">Connect &amp; Auto-Fork</button>
+          <button id="btnTestGh" class="btn btn-outline btn-sm">Test Connection</button>
+          <a class="btn btn-outline btn-sm" target="_blank" href="${tokenUrl}">Create PAT</a>
+        </div>`;
+    } else if (step === 2) {
+      body = `
+        <div class="info-box" style="margin-bottom:12px;">Enter your WordPress / WooCommerce store details so the AI agent can sync your live catalog and orders.</div>
+        <div class="input-group"><label>WordPress / WooCommerce Store URL (Required)</label><input id="inWpUrl" value="${esc(cfg.wpUrl)}" placeholder="https://yourstore.com" /></div>
+        <div class="grid-2">
+          <div class="input-group"><label>Store Name</label><input id="inStoreName" value="${esc(cfg.storeName)}" /></div>
+          <div class="input-group"><label>Currency</label><input id="inCurrency" value="${esc(cfg.currency)}" /></div>
+        </div>
+        <div class="input-group"><label>Delivery Charges &amp; Policy</label><input id="inDelivery" value="${esc(cfg.deliveryPolicy)}" /></div>
+        ${pwInput("inWpApiKey", "Plugin App API Key (Required)", cfg.wpApiKey, "ma_...")}
+        <div class="actions">
+          <button id="btnVerifyStore" class="btn btn-outline btn-sm">Test WooCommerce</button>
+          <button id="btnExportZip" class="btn btn-outline btn-sm">Download Plugin (.zip)</button>
+        </div>`;
+    } else if (step === 3) {
+      body = `
+        <div class="info-box" style="margin-bottom:12px;">Connect your Facebook Page (Required) to unlock posting, Instagram Business sync, and Messenger DM closing.</div>
+        <div class="actions" style="margin-bottom:10px;">
+          <button id="btnMetaOAuth" class="btn btn-primary btn-sm">Connect Facebook + IG + Messenger</button>
+          <button id="btnDiscoverPages" class="btn btn-outline btn-sm">Fetch Pages &amp; IG</button>
+        </div>
+        <label class="check-row"><input id="chkIgEngage" type="checkbox" /> <span>Include optional IG comments / messages scopes</span></label>
+        <div class="info-box" style="margin-bottom:12px;">
+          <b>OAuth Redirect URI:</b> <code>${esc(redirectUri)}</code>
+          <button id="btnCopyOAuthUrl" class="btn btn-outline btn-sm" style="margin-left:8px;">Copy URI</button>
+        </div>
+        ${discoveredPages.map((p, idx) => `
+          <div class="sub-card ${cfg.metaPageId === p.id ? "active-card" : ""}" style="margin-bottom:8px;">
+            <div class="platform-head"><b>${esc(p.name)} (ID: ${esc(p.id)})</b><button class="btn btn-success btn-sm pick-page-btn" data-idx="${idx}">${cfg.metaPageId === p.id ? "Active" : "Select Page"}</button></div>
+            <div class="card-sub">Instagram: ${p.ig_id ? `@${esc(p.ig_username || "linked")}` : "Not linked"}</div>
+          </div>`).join("")}
+        ${pwInput("inMetaUserToken", "OAuth / User Access Token", cfg.metaUserToken, "Auto-filled after Facebook login")}
+        <div class="grid-2">
+          <div class="input-group"><label>Selected Facebook Page ID (Required)</label><input id="inPageId" value="${esc(cfg.metaPageId)}" placeholder="Page ID" /></div>
+          <div class="input-group"><label>IG Business Account ID (Optional)</label><input id="inIgId" value="${esc(cfg.metaIgId)}" placeholder="Auto-filled if linked" /></div>
+        </div>
+        ${pwInput("inPageToken", "Page Access Token (Required)", cfg.metaPageToken)}
+        <div class="grid-2">
+          ${pwInput("inThreadsToken", "Threads Access Token (Optional)", cfg.metaThreadsToken, "Optional")}
+          <div class="input-group"><label>Threads User ID (Optional)</label><input id="inThreadsId" value="${esc(cfg.metaThreadsId)}" placeholder="Optional" /></div>
+        </div>
+        <div class="info-box" style="margin-bottom:10px;"><b>Messenger Webhook:</b> <code>${esc(webhookUrl)}</code><br/><b>Verify Token:</b> <code>${esc(cfg.verifyToken)}</code></div>
+        <div class="actions">
+          <button id="btnSubMessenger" class="btn btn-outline btn-sm">Subscribe Messenger</button>
+          <button id="btnDiscoverThreads" class="btn btn-outline btn-sm">Fetch Threads ID</button>
+        </div>`;
+    } else if (step === 4) {
+      body = `
+        <div class="info-box" style="margin-bottom:12px;">Add a Gemini (<code>AIza...</code>) or OpenRouter (<code>sk-or-...</code>) API key for AI copywriting, replies, and sales closing.</div>
+        ${pwInput("inAiKey", "OpenRouter or Gemini API Key (Required)", cfg.aiKey, "sk-or-v1-... or AIza...")}
+        <div class="grid-2">
+          ${pwInput("inImgbbKey", "ImgBB API Key (Optional - IG Hosting)", cfg.imgbbKey, "Optional")}
+          ${pwInput("inTgToken", "Telegram Bot Token (Optional Alerts)", cfg.tgBotToken, "Optional")}
+        </div>
+        <div class="input-group"><label>Telegram Chat ID (Optional)</label><input id="inTgChat" value="${esc(cfg.tgChatId)}" placeholder="Optional" /></div>
+        <div class="actions">
+          <button id="btnTestAiKey" class="btn btn-ai btn-sm">Test AI Key</button>
+        </div>`;
+    } else if (step === 5) {
+      body = `
+        <div class="info-box" style="margin-bottom:12px;">Push your encrypted keys to GitHub Actions and download your pre-configured WordPress plugin ZIP (or skip if already installed).</div>
+        <div class="actions">
+          <button id="btnSyncGitHub" class="btn btn-primary btn-sm">Push Secrets &amp; Config to GitHub</button>
+          <button id="btnExportZip" class="btn btn-success btn-sm">Download Plugin (.zip)</button>
+          <button id="btnVerifyStore" class="btn btn-outline btn-sm">Verify WordPress</button>
+        </div>`;
+    } else {
+      body = `
+        <div class="info-box" style="margin-bottom:12px;">Review your automation preferences. You can change any setting later from the Studio.</div>
+        <div class="input-group">
+          <label>AI Copy &amp; Sales Reply Language</label>
+          <select id="inWizLang">
+            <option value="bilingual" ${cfg.targetLanguage === "bilingual" ? "selected" : ""}>Bilingual (Bangla + English)</option>
+            <option value="bangla" ${cfg.targetLanguage === "bangla" ? "selected" : ""}>Bangla</option>
+            <option value="english" ${cfg.targetLanguage === "english" ? "selected" : ""}>English</option>
+          </select>
+        </div>
+        ${[
+          ["autoPosting", "Auto Posting (FB, IG, Threads)"],
+          ["autoReply", "Auto Comment Reply"],
+          ["commentToDm", "Comment-to-DM Automation"],
+          ["campaignScheduler", "Daily Campaign Scheduler"],
+        ].map(([k, lbl]) => `
+          <div class="clean-row">
+            <b>${lbl}</b>
+            <label class="switch"><input type="checkbox" class="auto-toggle" data-key="${k}" ${cfg.automations[k] ? "checked" : ""} /><span class="slider"></span></label>
+          </div>`).join("")}`;
+    }
+
+    return `
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Step ${step} of 6: ${stepTitles[step - 1]}</div>
+            <div class="card-sub">Complete required setup steps to unlock Meta Marketing Suite.</div>
+          </div>
+          <span class="status-pill ${isReq ? "pending" : "blue"}">${isReq ? "Required" : "Optional"}</span>
+        </div>
+        <div class="stepper-grid">${chips}</div>
+        ${hubStatusMsg ? `<div id="hubStatus" class="info-box" style="margin-bottom:14px;border-color:#B6D4FE;background:var(--primary-soft);">${hubStatusMsg}</div>` : ""}
+        ${body}
+        <div class="clean-row" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+          <div>
+            ${step > 1 ? `<button id="btnWizPrev" class="btn btn-outline btn-sm">Back</button>` : ""}
+          </div>
+          <div class="actions">
+            ${!isReq ? `<button id="btnWizSkip" class="btn btn-outline btn-sm">${step === 6 ? "Skip & Finish" : "Skip Step"}</button>` : ""}
+            <button id="btnWizNext" class="btn btn-primary btn-sm">${step === 6 ? "Finish & Open Studio" : "Save & Continue"}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
   global.MetaUIViews = {
     injectNavIcons,
     renderHome,
@@ -676,5 +827,6 @@
     renderAgent,
     renderContent,
     renderMore,
+    renderOnboarding,
   };
 })(window);

@@ -1,10 +1,12 @@
-"""Generate white-background Android launcher icons from mobile-app/www/assets/logo-transparent.png."""
+"""Generate white-background Android launcher icons and register metaai://oauth deep-link intent."""
 import os
+import re
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOGO_TRANS = os.path.join(ROOT, "mobile-app", "www", "assets", "logo-transparent.png")
 RES_DIR = os.path.join(ROOT, "mobile-app", "android", "app", "src", "main", "res")
+MANIFEST_PATH = os.path.join(ROOT, "mobile-app", "android", "app", "src", "main", "AndroidManifest.xml")
 
 DENSITIES = {
     "mipmap-mdpi": (48, 108),
@@ -33,7 +35,35 @@ def make_foreground(logo: Image.Image, size: int) -> Image.Image:
     return canvas
 
 
+def register_oauth_deeplink() -> None:
+    if not os.path.exists(MANIFEST_PATH):
+        print("Skipping AndroidManifest deep link (manifest not present).")
+        return
+    with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
+        xml = f.read()
+    if 'android:scheme="metaai"' in xml:
+        print("metaai://oauth deep link already registered.")
+        return
+
+    intent_block = (
+        "\n            <intent-filter>\n"
+        '                <action android:name="android.intent.action.VIEW" />\n'
+        '                <category android:name="android.intent.category.DEFAULT" />\n'
+        '                <category android:name="android.intent.category.BROWSABLE" />\n'
+        '                <data android:scheme="metaai" android:host="oauth" />\n'
+        "            </intent-filter>\n"
+    )
+    updated, count = re.subn(r"(</activity>)", intent_block + r"        \1", xml, count=1)
+    if count == 0:
+        print("Warning: Could not locate </activity> in AndroidManifest.xml")
+        return
+    with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
+        f.write(updated)
+    print("Registered metaai://oauth deep-link intent-filter in AndroidManifest.xml")
+
+
 def main() -> None:
+    register_oauth_deeplink()
     if not os.path.exists(LOGO_TRANS) or not os.path.exists(RES_DIR):
         print("Skipping Android icon sync (assets or android res dir not present).")
         return

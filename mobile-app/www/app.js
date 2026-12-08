@@ -268,7 +268,7 @@ function updateHeaderChrome() {
     content: "Content Studio",
     more: { orders: "Order Management", setup: "Setup & Integrations", settings: "Settings", logs: "Activity Logs" }[appState.moreSubTab],
   };
-  document.getElementById("storeTitle").textContent = titles[appState.nav] || "Meta Suite";
+  document.getElementById("storeTitle").textContent = titles[appState.nav] || "Meta Studio";
   const sbName = document.getElementById("sidebarStoreName");
   if (sbName) sbName.textContent = cfg.storeName || "Store Ready";
 
@@ -295,14 +295,101 @@ function render() {
     logs: window.MetaControlHub.getLogs(),
   };
   const root = document.getElementById("content");
-  if (appState.nav === "home") root.innerHTML = window.MetaUIViews.renderHome(state);
-  else if (appState.nav === "accounts") root.innerHTML = window.MetaUIViews.renderAccounts(state);
-  else if (appState.nav === "agent") root.innerHTML = window.MetaUIViews.renderAgent(state);
-  else if (appState.nav === "content") root.innerHTML = window.MetaUIViews.renderContent(state);
-  else root.innerHTML = window.MetaUIViews.renderMore(state);
+  if (!cfg.onboardingCompleted) {
+    document.body.classList.add("onboarding-mode");
+    root.innerHTML = window.MetaUIViews.renderOnboarding(state);
+    bindOnboardingEvents();
+  } else {
+    document.body.classList.remove("onboarding-mode");
+    if (appState.nav === "home") root.innerHTML = window.MetaUIViews.renderHome(state);
+    else if (appState.nav === "accounts") root.innerHTML = window.MetaUIViews.renderAccounts(state);
+    else if (appState.nav === "agent") root.innerHTML = window.MetaUIViews.renderAgent(state);
+    else if (appState.nav === "content") root.innerHTML = window.MetaUIViews.renderContent(state);
+    else root.innerHTML = window.MetaUIViews.renderMore(state);
+  }
 
   bindRenderedEvents();
   updateHeaderChrome();
+}
+
+function bindOnboardingEvents() {
+  const step = Math.max(1, Math.min(6, Number(getCfg().onboardingStep || 1)));
+  document.querySelectorAll("[data-wiz-jump]").forEach((btn) => {
+    btn.onclick = () => {
+      const target = Number(btn.dataset.wizJump);
+      const c = readSetupForm();
+      let maxAllowed = 1;
+      for (let s = 1; s <= 5; s++) {
+        if (window.MetaControlHub.isStepComplete(c, s)) maxAllowed = s + 1;
+        else break;
+      }
+      if (target <= maxAllowed || target <= step) {
+        window.MetaControlHub.saveConfig({ onboardingStep: target });
+        appState.hubStatusMsg = "";
+        render();
+      } else {
+        showToast("Complete the current required step first.");
+      }
+    };
+  });
+
+  const prev = document.getElementById("btnWizPrev");
+  if (prev) {
+    prev.onclick = () => {
+      readSetupForm();
+      window.MetaControlHub.saveConfig({ onboardingStep: Math.max(1, step - 1) });
+      appState.hubStatusMsg = "";
+      render();
+    };
+  }
+  const skip = document.getElementById("btnWizSkip");
+  if (skip) {
+    skip.onclick = () => {
+      readSetupForm();
+      if (step >= 6) {
+        window.MetaControlHub.saveConfig({ onboardingCompleted: true });
+        appState.nav = "home";
+        appState.hubStatusMsg = "";
+        showToast("Setup complete. Welcome to Meta Studio.");
+        syncAll(true);
+      } else {
+        window.MetaControlHub.saveConfig({ onboardingStep: step + 1 });
+        appState.hubStatusMsg = "";
+        render();
+      }
+    };
+  }
+  const next = document.getElementById("btnWizNext");
+  if (next) {
+    next.onclick = () => {
+      const c = readSetupForm();
+      const wizLang = document.getElementById("inWizLang")?.value;
+      if (wizLang) window.MetaControlHub.saveConfig({ targetLanguage: wizLang });
+      if (!window.MetaControlHub.isStepComplete(c, step)) {
+        const hints = {
+          1: "Enter and save your GitHub Personal Access Token (PAT) to continue.",
+          2: "Enter a valid WooCommerce Store URL (https://...) and API Key to continue.",
+          3: "Connect your Facebook Page via OAuth (or enter Page ID & Token) to continue.",
+          4: "Enter your Gemini or OpenRouter API Key to continue.",
+        };
+        appState.hubStatusMsg = hints[step] || "Please complete required fields.";
+        showToast(appState.hubStatusMsg);
+        render();
+        return;
+      }
+      if (step >= 6) {
+        window.MetaControlHub.saveConfig({ onboardingCompleted: true });
+        appState.nav = "home";
+        appState.hubStatusMsg = "";
+        showToast("All setup completed. Studio unlocked.");
+        syncAll(true);
+      } else {
+        window.MetaControlHub.saveConfig({ onboardingStep: step + 1 });
+        appState.hubStatusMsg = "";
+        render();
+      }
+    };
+  }
 }
 
 function goNav(nav, sub = null) {
@@ -682,6 +769,15 @@ function bindRenderedEvents() {
     }).catch((e) => showToast(e.message));
   }
 
+  const btnOpenWiz = document.getElementById("btnOpenWizard");
+  if (btnOpenWiz) {
+    btnOpenWiz.onclick = () => {
+      window.MetaControlHub.saveConfig({ onboardingCompleted: false, onboardingStep: 1 });
+      appState.hubStatusMsg = "";
+      render();
+    };
+  }
+
   // Settings handlers
   const saveSetBtn = document.getElementById("btnSaveSettings");
   if (saveSetBtn) {
@@ -710,32 +806,90 @@ document.querySelectorAll(".nav-btn, .side-btn").forEach((btn) => {
 });
 document.getElementById("refreshBtn").addEventListener("click", () => syncAll(true));
 
+async function processOAuthResult(oauth, keepOnboardingStep = false) {
+  if (!oauth || (!oauth.token && !oauth.error)) return;
+
+  // Web bridge: if Chrome returned from Facebook OAuth for a request started inside the Android APK,
+  // send the token back to the APK via metaai://oauth custom scheme and show one-tap fallback controls.
+  if (!window.MetaControlHub.isNativePlatform() && oauth.state === "meta_oauth_native" && oauth.token) {
+    const deepLink = `metaai://oauth#access_token=${encodeURIComponent(oauth.token)}&state=meta_oauth_native`;
+    const overlay = document.getElementById("nativeReturnOverlay");
+    const openBtn = document.getElementById("btnOpenNativeApp");
+    const copyBtn = document.getElementById("btnCopyNativeToken");
+    const stayBtn = document.getElementById("btnStayWeb");
+    if (openBtn) openBtn.href = deepLink;
+    if (copyBtn) {
+      copyBtn.onclick = () => {
+        navigator.clipboard.writeText(oauth.token);
+        showToast("Token copied. Paste inside APK Step 3 if needed.");
+      };
+    }
+    if (stayBtn) {
+      stayBtn.onclick = async () => {
+        if (overlay) overlay.classList.add("hidden");
+        await applyMetaOAuthToken(oauth, keepOnboardingStep);
+      };
+    }
+    if (overlay) overlay.classList.remove("hidden");
+    setTimeout(() => {
+      try { window.location.href = deepLink; } catch {}
+    }, 150);
+    return;
+  }
+
+  await applyMetaOAuthToken(oauth, keepOnboardingStep);
+}
+
+async function applyMetaOAuthToken(oauth, keepOnboardingStep = false) {
+  const cfg = getCfg();
+  if (cfg.onboardingCompleted && !keepOnboardingStep) appState.nav = "accounts";
+  await withLoader("Finishing Meta OAuth connection...", async () => {
+    if (oauth.error) {
+      appState.hubStatusMsg = `Meta OAuth Error: ${esc(oauth.error)}`;
+    } else if (oauth.token) {
+      window.MetaControlHub.saveConfig({ metaUserToken: oauth.token });
+      const res = await window.MetaControlHub.discoverMetaPages(oauth.token);
+      appState.discoveredPages = res.pages;
+      const patch = { metaGrantedScopes: res.granted || [] };
+      if (res.pages.length === 1) {
+        const p = res.pages[0];
+        let subOk = false;
+        try { subOk = await window.MetaControlHub.subscribePageToMessenger(p.id, p.access_token); } catch {}
+        Object.assign(patch, {
+          metaPageId: p.id, metaPageName: p.name, metaPageToken: p.access_token,
+          metaIgId: p.ig_id, metaIgUsername: p.ig_username, metaMessengerSubscribed: subOk,
+        });
+      }
+      window.MetaControlHub.saveConfig(patch);
+      appState.hubStatusMsg = `Meta OAuth connected (${res.pages.length} Page(s)).`;
+    }
+  }).catch((e) => { appState.hubStatusMsg = `Warning: ${esc(e.message)}`; });
+  render();
+}
+
 (async function boot() {
   window.MetaUIViews.injectNavIcons();
+
+  // Register Android Capacitor deep-link listener for metaai://oauth#access_token=...
+  const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (capApp && capApp.addListener) {
+    capApp.addListener("appUrlOpen", async (event) => {
+      if (event && event.url && event.url.startsWith("metaai://oauth")) {
+        const parsed = window.MetaControlHub.consumeOAuthResponse(event.url);
+        await processOAuthResult(parsed, true);
+      }
+    });
+    try {
+      const launch = await capApp.getLaunchUrl();
+      if (launch && launch.url && launch.url.startsWith("metaai://oauth")) {
+        await processOAuthResult(window.MetaControlHub.consumeOAuthResponse(launch.url), true);
+      }
+    } catch {}
+  }
+
   const oauth = window.MetaControlHub.consumeOAuthResponse();
   if (oauth && (oauth.token || oauth.error)) {
-    appState.nav = "accounts";
-    await withLoader("Finishing Meta OAuth connection...", async () => {
-      if (oauth.error) {
-        appState.hubStatusMsg = `Meta OAuth Error: ${esc(oauth.error)}`;
-      } else if (oauth.token) {
-        window.MetaControlHub.saveConfig({ metaUserToken: oauth.token });
-        const res = await window.MetaControlHub.discoverMetaPages(oauth.token);
-        appState.discoveredPages = res.pages;
-        const patch = { metaGrantedScopes: res.granted || [] };
-        if (res.pages.length === 1) {
-          const p = res.pages[0];
-          let subOk = false;
-          try { subOk = await window.MetaControlHub.subscribePageToMessenger(p.id, p.access_token); } catch {}
-          Object.assign(patch, {
-            metaPageId: p.id, metaPageName: p.name, metaPageToken: p.access_token,
-            metaIgId: p.ig_id, metaIgUsername: p.ig_username, metaMessengerSubscribed: subOk,
-          });
-        }
-        window.MetaControlHub.saveConfig(patch);
-        appState.hubStatusMsg = `Meta OAuth connected (${res.pages.length} Page(s)).`;
-      }
-    }).catch((e) => { appState.hubStatusMsg = `Warning: ${esc(e.message)}`; });
+    await processOAuthResult(oauth);
   }
   await syncAll(true);
 })();

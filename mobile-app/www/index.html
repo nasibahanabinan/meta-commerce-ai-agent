@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <div id="globalLoader" class="loader-overlay hidden" aria-live="polite">
@@ -21,6 +21,21 @@
       </div>
       <div id="loaderLabel" class="loader-label">Syncing Meta Marketing Suite</div>
       <div class="loader-sub">Updating store catalog, accounts &amp; insights</div>
+    </div>
+  </div>
+
+  <div id="nativeReturnOverlay" class="loader-overlay hidden" aria-live="polite">
+    <div class="loader-card" style="max-width:360px;">
+      <div style="width:52px;height:52px;margin:0 auto 12px;border-radius:12px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;background:#fff;">
+        <img src="assets/logo-transparent.png" alt="Meta Suite" style="width:36px;height:36px;object-fit:contain;" />
+      </div>
+      <div class="loader-label">Facebook Login Authorized</div>
+      <div class="loader-sub" style="margin:6px 0 14px;">Tap below to return the connected token back to your Meta AI Android App.</div>
+      <div class="actions" style="justify-content:center;">
+        <a id="btnOpenNativeApp" class="btn btn-primary" href="#">Open Meta AI App</a>
+        <button id="btnCopyNativeToken" class="btn btn-outline btn-sm" type="button">Copy Token</button>
+        <button id="btnStayWeb" class="btn btn-outline btn-sm" type="button">Use Web Version</button>
+      </div>
     </div>
   </div>
 
@@ -77,7 +92,7 @@
       <header class="topbar">
         <div class="topbar-left">
           <img class="topbar-logo" src="assets/logo-transparent.png" alt="Meta Suite" />
-          <div>
+          <div class="topbar-text">
             <div class="topbar-kicker" id="topbarKicker">Meta Business Suite</div>
             <h1 id="storeTitle">Marketing Overview</h1>
           </div>
@@ -106,10 +121,10 @@
 
   <script src="vendor/nacl-fast.min.js"></script>
   <script src="vendor/sealedbox.web.js"></script>
-  <script src="plugin_bundle.js?v=5"></script>
-  <script src="zip_builder.js?v=5"></script>
-  <script src="control_center.js?v=5"></script>
-  <script src="ui_views.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="plugin_bundle.js?v=6"></script>
+  <script src="zip_builder.js?v=6"></script>
+  <script src="control_center.js?v=6"></script>
+  <script src="ui_views.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

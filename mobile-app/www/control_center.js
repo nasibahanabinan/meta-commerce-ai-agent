@@ -66,6 +66,8 @@
       brandAccent: "#0082FB",
       tgBotToken: "",
       tgChatId: "",
+      onboardingCompleted: false,
+      onboardingStep: 1,
       automations: {
         autoPosting: true,
         autoReply: true,
@@ -83,6 +85,9 @@
         ...saved,
         automations: { ...defaults.automations, ...(saved.automations || {}) },
       };
+      if (saved.onboardingCompleted === undefined) {
+        merged.onboardingCompleted = Boolean(merged.ghToken && merged.wpUrl && merged.metaPageId && merged.aiKey);
+      }
       if (!merged.metaAppId) merged.metaAppId = DEFAULT_META_APP_ID;
       if (!merged.ghRepo) merged.ghRepo = autoRepo;
       return merged;
@@ -326,6 +331,18 @@
     return "https://nasibahanabinan.github.io/meta-commerce-ai-agent/";
   }
 
+  function isNativePlatform() {
+    return Boolean(global.Capacitor && global.Capacitor.isNativePlatform && global.Capacitor.isNativePlatform());
+  }
+
+  function isStepComplete(cfg, step) {
+    if (step === 1) return Boolean(cfg.ghRepo && cfg.ghToken);
+    if (step === 2) return Boolean(cfg.wpUrl && /^https?:\/\//i.test(cfg.wpUrl.trim()) && cfg.wpApiKey);
+    if (step === 3) return Boolean(cfg.metaPageId && cfg.metaPageToken);
+    if (step === 4) return Boolean(cfg.aiKey);
+    return true;
+  }
+
   function startMetaOAuth(cfg, includeOptionalIgEngage = false) {
     const appId = (cfg && cfg.metaAppId) || DEFAULT_META_APP_ID;
     const redirect = getOAuthRedirectUri(cfg);
@@ -344,13 +361,14 @@
       scopes.push("instagram_manage_comments", "instagram_manage_messages");
     }
     const scope = scopes.join(",");
+    const native = isNativePlatform();
+    const stateVal = native ? "meta_oauth_native" : "meta_oauth_web";
     const url =
       `https://www.facebook.com/v21.0/dialog/oauth?client_id=${encodeURIComponent(appId)}` +
       `&redirect_uri=${encodeURIComponent(redirect)}` +
-      `&response_type=token&state=meta_oauth_v2&scope=${encodeURIComponent(scope)}`;
+      `&response_type=token&state=${encodeURIComponent(stateVal)}&scope=${encodeURIComponent(scope)}`;
 
-    const isCapacitorNative = Boolean(global.Capacitor && global.Capacitor.isNativePlatform && global.Capacitor.isNativePlatform());
-    if (isCapacitorNative) {
+    if (native) {
       global.open(url, "_system");
       return { openedExternal: true, redirect };
     }
@@ -358,18 +376,28 @@
     return { openedExternal: false, redirect };
   }
 
-  function consumeOAuthResponse() {
-    const hash = global.location.hash || "";
-    const search = global.location.search || "";
+  function consumeOAuthResponse(customUrl = null) {
+    let hash = "";
+    let search = "";
+    if (customUrl) {
+      const hashIdx = customUrl.indexOf("#");
+      const queryIdx = customUrl.indexOf("?");
+      if (hashIdx >= 0) hash = customUrl.slice(hashIdx);
+      if (queryIdx >= 0) search = hashIdx > queryIdx ? customUrl.slice(queryIdx, hashIdx) : customUrl.slice(queryIdx);
+    } else if (global.location) {
+      hash = global.location.hash || "";
+      search = global.location.search || "";
+    }
     const hashParams = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
     const queryParams = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
 
     const token = hashParams.get("access_token") || queryParams.get("access_token");
     const err = hashParams.get("error_description") || queryParams.get("error_description") || hashParams.get("error") || queryParams.get("error");
-    if (token || err) {
+    const stateVal = hashParams.get("state") || queryParams.get("state") || "";
+    if (!customUrl && (token || err) && global.history && global.location) {
       history.replaceState(null, "", global.location.pathname);
     }
-    return { token: token || null, error: err || null };
+    return { token: token || null, error: err || null, state: stateVal };
   }
 
   async function inspectMetaPermissions(token) {
@@ -570,6 +598,8 @@
     githubTriggerWorkflow,
     githubGetRuns,
     getOAuthRedirectUri,
+    isNativePlatform,
+    isStepComplete,
     startMetaOAuth,
     consumeOAuthResponse,
     discoverMetaPages,
