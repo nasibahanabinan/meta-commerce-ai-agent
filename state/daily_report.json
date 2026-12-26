@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T03:44:44.317277+00:00",
+  "generated_at": "2026-12-26T03:38:29.184485+00:00",
   "store_name": "My E-Commerce Brand",
   "currency": "BDT",
   "hero_product": {
@@ -26,9 +26,9 @@
       "Tech & lifestyle buyers aged 18-38"
     ],
     "top_marketplaces": [
-      "Pro Anc Sound Mates Bluetooth 5.4 Wireless Ear Buds Noise ..",
-      "Wireless Earbuds with ANC & ENC - Bluetooth 5.4 Earphones",
-      "V5.4 Invisible Wireless ANC TWS Earbuds - AliExpress"
+      "Daraz",
+      "Shopify Stores",
+      "Facebook Commerce Pages"
     ],
     "competitor_benchmark": "Similar items list around 15-25% higher without warranty/COD trust.",
     "buying_triggers": [
@@ -45,28 +45,7 @@
     "offer_angle": "Special price 1490 BDT + Fast Home Delivery",
     "product_id": 101,
     "product_name": "Pro ANC Wireless Earbuds V5.4",
-    "web_sources": [
-      {
-        "title": "Pro Anc Sound Mates Bluetooth 5.4 Wireless Ear Buds Noise ... - eBay",
-        "url": "https://www.ebay.com/itm/336161845517"
-      },
-      {
-        "title": "Wireless Earbuds with ANC & ENC - Bluetooth 5.4 Earphones",
-        "url": "https://www.walmart.com/ip/Wireless-Earbuds-with-ANC-ENC-Bluetooth-5-4-Earphones/20442110983"
-      },
-      {
-        "title": "V5.4 Invisible Wireless ANC TWS Earbuds - AliExpress",
-        "url": "https://www.aliexpress.com/item/1005010803241338.html"
-      },
-      {
-        "title": "STA Wireless Earbuds, Bluetooth 5.4 Ear Buds with Multifunctional Touch ...",
-        "url": "https://www.walmart.com/ip/VEATOOL-Wireless-Earbuds-Bluetooth-5-4-Ear-Buds-Multifunctional-Touch-Screen-ANC-ENC-Noise-Cancelling-Headphones-70H-Playtime-Bass-Stereo-Sound-Lapto/16514504791"
-      },
-      {
-        "title": "EarFun Air Pro 4 Wireless Earphones Bluetooth 5.4/50dB Adaptive ... - eBay",
-        "url": "https://www.ebay.com/itm/355923191299"
-      }
-    ]
+    "web_sources": []
   },
   "creative": {
     "poster_path": "state/creatives/product_101_banner.png",
