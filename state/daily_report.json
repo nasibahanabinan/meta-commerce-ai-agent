@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T03:47:29.645199+00:00",
+  "generated_at": "2026-12-31T03:45:13.181414+00:00",
   "store_name": "My E-Commerce Brand",
   "currency": "BDT",
   "hero_product": {
@@ -26,9 +26,9 @@
       "Tech & lifestyle buyers aged 18-38"
     ],
     "top_marketplaces": [
-      "Daraz",
-      "Shopify Stores",
-      "Facebook Commerce Pages"
+      "BlueTooth V5.4 Earbuds Advance 48h ANC Noise Cancellation IP",
+      "BlueTooth V5.4 Earbuds Advance 48h ANC Noise Cancellation IP",
+      "Wireless V5.4 Earbuds Compatible with Google Pixel 9 Pro Sup"
     ],
     "competitor_benchmark": "Similar items list around 15-25% higher without warranty/COD trust.",
     "buying_triggers": [
@@ -45,7 +45,28 @@
     "offer_angle": "Special price 1490 BDT + Fast Home Delivery",
     "product_id": 101,
     "product_name": "Pro ANC Wireless Earbuds V5.4",
-    "web_sources": []
+    "web_sources": [
+      {
+        "title": "BlueTooth V5.4 Earbuds Advance 48h ANC Noise Cancellation IPX8 ... - Amazon",
+        "url": "https://www.amazon.com/Bluetooth-Compatible-Advanced-Cancellation-Charging/dp/B0F3C2M9WR"
+      },
+      {
+        "title": "BlueTooth V5.4 Earbuds Advance 48h ANC Noise Cancellation IPX8 ... - Amazon",
+        "url": "https://www.amazon.com/Bluetooth-Compatible-Advanced-Cancellation-Charging/dp/B0F3C4WMZD"
+      },
+      {
+        "title": "Wireless V5.4 Earbuds Compatible with Google Pixel 9 Pro Super ANC ...",
+        "url": "https://www.walmart.com/ip/Wireless-V5-4-Earbuds-Compatible-Google-Pixel-9-Pro-Super-ANC-Noise-Cancellation-Digital-Display-IPX8-48Hr-Use-300mAh-PowerBank-100Day-Standby-Case/17837160423"
+      },
+      {
+        "title": "V5.4 Invisible Wireless ANC TWS Earbuds - AliExpress",
+        "url": "https://www.aliexpress.com/item/1005010803241338.html"
+      },
+      {
+        "title": "Best AirPods Deals in 2026: AirPods 4, Pro 3 and Max on Sale Now - CNET",
+        "url": "https://www.cnet.com/deals/best-airpods-deals/"
+      }
+    ]
   },
   "creative": {
     "poster_path": "state/creatives/product_101_banner.png",
